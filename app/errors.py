@@ -14,10 +14,13 @@ logger = logging.getLogger(__name__)
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str):
+    def __init__(
+        self, status: int, code: str, *, headers: Mapping[str, str] | None = None
+    ):
         super().__init__(code)
         self.status = status
         self.code = code
+        self.headers = headers
 
 
 def error_response(
@@ -34,7 +37,7 @@ def error_response(
 async def handle_api_error(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, ApiError):
         raise exc
-    headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
+    headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else exc.headers
     return error_response(exc.status, exc.code, headers=headers)
 
 

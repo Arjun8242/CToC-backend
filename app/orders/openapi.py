@@ -13,16 +13,26 @@ COMMON_ERRORS: Responses = {
     503: {"model": ErrorResponse},
 }
 
+WRITE_ERRORS: Responses = {
+    409: {"model": ErrorResponse},
+    429: {
+        "model": ErrorResponse,
+        "headers": {"Retry-After": {"schema": {"type": "integer", "minimum": 1}}},
+    },
+}
+
 CREATE_ORDER: Responses = {
+    **WRITE_ERRORS,
     201: {
         "headers": {
+            "Idempotency-Replayed": {"schema": {"type": "boolean"}},
             "Location": {
                 "description": "Path to the created order.",
                 "schema": {"type": "string"},
-            }
+            },
         }
-    }
+    },
 }
 
 GET_ORDER: Responses = {404: {"model": ErrorResponse}}
-CHANGE_ORDER: Responses = {**GET_ORDER, 409: {"model": ErrorResponse}}
+CHANGE_ORDER: Responses = {**GET_ORDER, **WRITE_ERRORS}

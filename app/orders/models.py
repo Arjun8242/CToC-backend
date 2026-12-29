@@ -7,9 +7,11 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    PrimaryKeyConstraint,
     String,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -61,3 +63,16 @@ class OrderItem(Base):
     product: Mapped[str] = mapped_column(String(200))
     quantity: Mapped[int]
     unit_price_paise: Mapped[int]
+
+
+class CreateRequest(Base):
+    __tablename__ = "create_requests"
+    __table_args__ = (
+        PrimaryKeyConstraint("store_id", "key", name="pk_create_requests_store_key"),
+    )
+
+    store_id: Mapped[str] = mapped_column(String(64))
+    key: Mapped[str] = mapped_column(String(128))
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"))
+    payload: Mapped[dict[str, object]] = mapped_column(JSONB)
+    response: Mapped[dict[str, object]] = mapped_column(JSONB)

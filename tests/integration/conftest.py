@@ -12,6 +12,17 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def quota(monkeypatch):
+    url = os.getenv("TEST_REDIS_URL")
+    if not url:
+        pytest.skip("Set TEST_REDIS_URL to run integration tests")
+    monkeypatch.setenv("REDIS_URL", url)
+    monkeypatch.setenv("WRITE_LIMIT", "10000")
+    monkeypatch.setenv("WRITE_WINDOW_SECONDS", "60")
+    monkeypatch.setattr("app.limiter.STORE_ID", uuid4().hex)
+
+
 @pytest.fixture
 def api_key(monkeypatch):
     key = "synthetic-integration-key"
@@ -50,3 +61,14 @@ def database(monkeypatch):
 def client(database, api_key):
     with TestClient(app, headers={"Authorization": f"Bearer {api_key}"}) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def payload():
+    return {
+        "customer": {"name": "Demo Buyer", "email": "buyer@example.com"},
+        "items": [
+            {"product": "Black tee", "quantity": 2, "unit_price_paise": 79_900},
+            {"product": "Denim jeans", "quantity": 1, "unit_price_paise": 149_900},
+        ],
+    }

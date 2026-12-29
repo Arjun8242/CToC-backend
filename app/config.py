@@ -1,7 +1,9 @@
-from pydantic import SecretStr, field_validator
+from pydantic import PositiveInt, RedisDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
+
+STORE_ID = "default"
 
 
 class DatabaseSettings(BaseSettings):
@@ -31,6 +33,9 @@ class DatabaseSettings(BaseSettings):
 
 class Settings(DatabaseSettings):
     api_key: SecretStr
+    redis_url: RedisDsn
+    write_limit: PositiveInt = 20
+    write_window_seconds: PositiveInt = 60
 
     @field_validator("api_key")
     @classmethod

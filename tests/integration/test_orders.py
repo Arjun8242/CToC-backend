@@ -13,17 +13,6 @@ from app.orders.models import Order, OrderItem
 ORDERS = "/api/v1/orders"
 
 
-@pytest.fixture
-def payload():
-    return {
-        "customer": {"name": "Demo Buyer", "email": "buyer@example.com"},
-        "items": [
-            {"product": "Black tee", "quantity": 2, "unit_price_paise": 79_900},
-            {"product": "Denim jeans", "quantity": 1, "unit_price_paise": 149_900},
-        ],
-    }
-
-
 def assert_no_orders(database):
     with database.connect() as connection:
         assert connection.scalar(select(func.count()).select_from(Order)) == 0

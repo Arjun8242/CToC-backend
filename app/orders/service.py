@@ -1,11 +1,14 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select
+from psycopg.errors import UniqueViolation
+from sqlalchemy import delete, insert, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import STORE_ID
 from app.errors import ApiError
-from app.orders.models import Order, OrderItem
+from app.orders.models import CreateRequest, Order, OrderItem
 from app.orders.rules import calculate_total, can_apply
 from app.orders.schemas import (
     CustomerEdit,
@@ -24,22 +27,66 @@ def build_items(payload: ItemsEdit) -> list[OrderItem]:
     ]
 
 
-def create_order(session: Session, payload: OrderCreate) -> OrderResponse:
-    with session.begin():
-        now = datetime.now(UTC)
-        order = Order(
-            id=uuid4(),
-            created_at=now,
-            updated_at=now,
-            customer_name=payload.customer.name,
-            customer_email=payload.customer.email,
-            total_paise=calculate_total(payload.items),
-            status="PENDING",
-            items=build_items(payload),
-        )
-        session.add(order)
-        response = OrderResponse.model_validate(order)
-    return response
+def add_order(session: Session, payload: OrderCreate) -> OrderResponse:
+    now = datetime.now(UTC)
+    order = Order(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        customer_name=payload.customer.name,
+        customer_email=payload.customer.email,
+        total_paise=calculate_total(payload.items),
+        status="PENDING",
+        items=build_items(payload),
+    )
+    session.add(order)
+    return OrderResponse.model_validate(order)
+
+
+def replay(record: CreateRequest, payload: OrderCreate) -> OrderResponse:
+    if record.payload != payload.model_dump(mode="json"):
+        raise ApiError(409, "IDEMPOTENCY_CONFLICT")
+    return OrderResponse.model_validate(record.response)
+
+
+def create_order(
+    session: Session, payload: OrderCreate, key: str | None = None
+) -> tuple[OrderResponse, bool]:
+    if key is None:
+        with session.begin():
+            return add_order(session, payload), False
+
+    identity = (STORE_ID, key)
+    try:
+        with session.begin():
+            existing = session.get(CreateRequest, identity)
+            if existing is not None:
+                return replay(existing, payload), True
+
+            order = add_order(session, payload)
+            # ORM execution writes pending orders and lines before the unique insert.
+            session.execute(
+                insert(CreateRequest).values(
+                    store_id=STORE_ID,
+                    key=key,
+                    order_id=order.id,
+                    payload=payload.model_dump(mode="json"),
+                    response=order.model_dump(mode="json"),
+                )
+            )
+            return order, False
+    except IntegrityError as exc:
+        if (
+            not isinstance(exc.orig, UniqueViolation)
+            or exc.orig.diag.constraint_name != "pk_create_requests_store_key"
+        ):
+            raise
+        # The losing transaction has rolled back, including its tentative order.
+        with session.begin():
+            winner = session.get(CreateRequest, identity)
+            if winner is None:
+                raise
+            return replay(winner, payload), True
 
 
 def get_order(session: Session, order_id: UUID) -> OrderResponse | None:

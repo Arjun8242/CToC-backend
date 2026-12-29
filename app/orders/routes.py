@@ -1,12 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.auth import require_bearer_token
 from app.db import get_session
 from app.errors import ApiError
+from app.limiter import limit_writes
 from app.orders import openapi, service
 from app.orders.schemas import (
     OrderCreate,
@@ -20,7 +21,7 @@ from app.responses import ApiResponse
 router = APIRouter(
     prefix="/api/v1/orders",
     tags=["Orders"],
-    dependencies=[Depends(require_bearer_token)],
+    dependencies=[Depends(require_bearer_token), Depends(limit_writes)],
     responses=openapi.COMMON_ERRORS,
 )
 
@@ -29,9 +30,17 @@ OrderSession = Annotated[Session, Depends(get_session)]
 
 @router.post("", status_code=201, responses=openapi.CREATE_ORDER)
 def create_order(
-    payload: OrderCreate, session: OrderSession, request: Request, response: Response
+    payload: OrderCreate,
+    session: OrderSession,
+    request: Request,
+    response: Response,
+    idempotency_key: Annotated[
+        str | None, Header(pattern=r"^[A-Za-z0-9._:-]{1,128}$")
+    ] = None,
 ) -> ApiResponse[OrderResponse]:
-    order = service.create_order(session, payload)
+    order, replayed = service.create_order(session, payload, idempotency_key)
+    if replayed:
+        response.headers["Idempotency-Replayed"] = "true"
     response.headers["Location"] = request.url_for("get_order", id=order.id).path
     return ApiResponse(data=order)
 

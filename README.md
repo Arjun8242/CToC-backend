@@ -32,7 +32,9 @@ and OpenAPI is at [localhost:8000/openapi.json](http://127.0.0.1:8000/openapi.js
 | `DATABASE_URL` | Required PostgreSQL URL using the `postgresql+psycopg` driver. Environment variables override `.env`. |
 | `API_KEY` | Required nonblank secret for all order routes. Health, Swagger, and OpenAPI are public. |
 | `TEST_DATABASE_URL` | Dedicated disposable PostgreSQL URL for integration tests, set in the test shell. |
-| `REDIS_URL` | Local Redis address reserved for the write limiter milestone. |
+| `REDIS_URL` | Required Redis URL for the write counter. |
+| `WRITE_LIMIT`, `WRITE_WINDOW_SECONDS` | Positive integers, defaulting to 20 writes per 60 seconds. |
+| `TEST_REDIS_URL` | Dedicated Redis URL for integration tests. Each test uses a unique counter key. |
 | `POSTGRES_PORT`, `REDIS_PORT` | Optional Compose host port overrides. Defaults are 5432 and 6379. Update the corresponding URLs if you change them. |
 
 The example uses local-only credentials and loopback ports. Stop the services with
@@ -81,7 +83,33 @@ Shipped and cancelled orders are terminal. Illegal changes return 409.
 
 PostgreSQL locks the order before checking its state. Concurrent valid edits
 run in sequence and the last committed edit wins. Version checks for stale
-edits, create replay and write limits are outside the current implementation.
+edits are outside the current implementation.
+
+## Retrying order creation
+
+Add `-H "Idempotency-Key: demo-order-1"` to the create example. Retry with
+the same key and payload to receive the original 201 response, the same
+`Location` and `Idempotency-Replayed: true`. GET the location for current
+state, since a replay still shows the original order after edits or cancellation.
+Keys accept 1–128 letters or digits (ASCII) and the characters `._:-`.
+Object field order is ignored. Changing a quantity or reordering lines returns
+409. Each unkeyed create makes a new order.
+
+PostgreSQL stores the validated request and original response alongside the
+order in one transaction. A unique store/key pair resolves concurrent creates.
+The losing transaction rolls back its order and lines before reading the winner.
+The store identity survives credential rotation. Keys last for the demo lifetime,
+so snapshots duplicate customer information and storage grows with usage.
+A production system would need a retention policy.
+
+## Write limits
+
+Authenticated creates, retries, edits and cancellations share one store counter.
+An atomic Redis script starts the window on the first attempt and reports the
+remaining time. A 429 includes `Retry-After` in seconds, rounded up. Reads and
+failed authentication consume no quota. Fixed windows allow bursts across a
+window boundary. If Redis is unavailable, writes return 503 to enforce the
+quota while reads continue through PostgreSQL.
 
 ## Persistence and verification
 
@@ -105,17 +133,19 @@ uv run --locked --extra dev ruff format --check .
 ```
 
 Unit tests run without services. For integration tests, start a separate
-Compose project on a free port and point `TEST_DATABASE_URL` to it. Each test
+Compose project on free ports and set both test URLs. Each test
 migrates an isolated PostgreSQL schema and removes its own schema at teardown.
 This PowerShell example uses port 55432 and a fresh Compose project:
 
 ```powershell
 $env:POSTGRES_PORT = '55432'
+$env:REDIS_PORT = '56379'
+$env:TEST_REDIS_URL = 'redis://127.0.0.1:56379/1'
 $env:TEST_DATABASE_URL = 'postgresql+psycopg://orders:orders_local@127.0.0.1:55432/orders'
-docker compose -p ctoc-test up -d --wait postgres
+docker compose -p ctoc-test up -d --wait postgres redis
 uv run --locked --extra dev pytest -q
 docker compose -p ctoc-test down --volumes
-Remove-Item Env:POSTGRES_PORT, Env:TEST_DATABASE_URL
+Remove-Item Env:POSTGRES_PORT, Env:TEST_DATABASE_URL, Env:REDIS_PORT, Env:TEST_REDIS_URL
 ```
 
 To verify the migration round trip, use a freshly created disposable Compose

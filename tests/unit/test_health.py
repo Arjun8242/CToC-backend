@@ -5,6 +5,11 @@ from pydantic import ValidationError
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def redis_url(monkeypatch):
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
+
+
 def test_health_is_public_liveness(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://127.0.0.1:1/unused")
     monkeypatch.setenv("API_KEY", "synthetic-test-key")

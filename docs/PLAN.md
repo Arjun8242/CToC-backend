@@ -41,9 +41,19 @@ The timeline is a suggestion. Keep the final day available for recording and sub
   - Live Uvicorn requests verified health, Swagger, OpenAPI, create, payment and cancellation. A second process read the same cancelled order through detail and list. Database outage returned 503 while health stayed available.
   - `uv lock --check --offline`, locked sync, `ruff check .`, `ruff format --check .` and `pyright --pythonversion 3.12 app tests migrations` passed.
 
-- [ ] **M4 · Bonus reliability**
+- [x] **M4 · Bonus reliability**
 
   Migrate create_requests. Implement transactional replay and Redis write limits. Run E10–E14 plus regression tests. Document trade-offs including stale replay snapshots, key lifetime and Redis failures.
+
+  Verified with Python 3.12 and disposable PostgreSQL 16 and Redis 7 services:
+
+  - `docker compose -p ctoc-m4-check up -d --wait postgres redis` started healthy services. With both test URLs set, `python -m pytest -q -x` reported 48 passed, zero skipped, covering E01–E14.
+  - E10–E11 verified original 201 snapshots and Location after cancellation, reordered JSON keys, changed quantities returning 409 and distinct unkeyed creates.
+  - E12 synchronized callers after lookup misses. Eight identical creates produced one original and seven replays. Conflicting payloads produced one 201 and one 409. Each race committed one request, one order and two lines.
+  - E13 verified rollback before commit, successful retry and key validation. E14 exercised mixed writes with a two-request window, positive Retry-After, expiry, replay accounting and authentication failures.
+  - A live Uvicorn check stopped the isolated Redis service. All three writes returned 503, detail and list remained available, and writes recovered after restart. Restarting Uvicorn preserved the original keyed response and current cancelled state. Database outage, health, docs and OpenAPI checks passed.
+  - Alembic upgrade to 0002, downgrade to base and re-upgrade passed. Both schema checks found no drift. Nine database constraints, the listing index and the maximum total passed.
+  - Locked sync, `uv lock --check --offline`, `ruff check .`, `ruff format --check .` and `pyright --pythonversion 3.12 app tests migrations` passed. Public deployment evidence remains scheduled for M6.
 
 - [ ] **M5 · Reproducibility and deployment preparation**
 

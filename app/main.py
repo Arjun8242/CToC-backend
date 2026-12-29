@@ -18,6 +18,7 @@ from app.errors import (
     handle_unexpected_error,
     handle_validation_error,
 )
+from app.limiter import make_redis
 from app.orders.routes import router as orders_router
 from app.responses import ApiResponse, ErrorResponse
 
@@ -27,10 +28,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = Settings.model_validate({})
     engine = make_engine(settings)
     app.state.settings = settings
+    app.state.redis = make_redis(settings)
     app.state.session_factory = sessionmaker(bind=engine)
     try:
         yield
     finally:
+        app.state.redis.close()
         engine.dispose()
 
 
