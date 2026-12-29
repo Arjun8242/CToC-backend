@@ -6,7 +6,7 @@ Run pure unit tests without infrastructure. For integration tests use the real P
 |---|---|---|
 | E01 | Unit test sample total, one paisa and maximum allowed basket | 309700, 1 and 10000000000000 paise respectively |
 | E02 | Parametrize blank product, bad email, empty or 101 lines, quantity 0, negative price, float, boolean, unknown field and client total | 422 with useful field paths and no persisted rows |
-| E03 | Missing and incorrect API key on each order route | 401, no changes. Swagger and health open |
+| E03 | Missing and incorrect bearer token on each order route | 401, no changes. Swagger and health open |
 | E04 | Create then read using Location | 201 then 200. Same ID, customer, line order, total, UTC times and PENDING |
 | E05 | List tied timestamps, limit and offset, empty page, absent UUID and malformed UUID | Stable ordering, bounded page, 200 empty, 404 and 422 respectively |
 | E06 | Unit test every cell of the contract state table. Exercise both valid paths via HTTP | Correct statuses and persisted states. Reject mixed, empty and null patches |

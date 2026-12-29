@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -19,11 +19,12 @@ from app.errors import (
     handle_validation_error,
 )
 from app.orders.routes import router as orders_router
+from app.responses import ApiResponse, ErrorResponse
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    settings = Settings()
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    settings = Settings.model_validate({})
     engine = make_engine(settings)
     app.state.settings = settings
     app.state.session_factory = sessionmaker(bind=engine)
@@ -43,6 +44,10 @@ for error in (OperationalError, InterfaceError, TimeoutError):
     app.add_exception_handler(error, handle_database_unavailable)
 
 
-@app.get("/health", summary="Check process liveness")
-def health() -> dict[str, Literal["ok"]]:
-    return {"status": "ok"}
+@app.get(
+    "/health",
+    summary="Check process liveness",
+    responses={500: {"model": ErrorResponse}},
+)
+def health() -> ApiResponse[dict[str, Literal["ok"]]]:
+    return ApiResponse(data={"status": "ok"})

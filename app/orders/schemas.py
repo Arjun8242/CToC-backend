@@ -1,8 +1,15 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 
 class OrderInput(BaseModel):
@@ -20,6 +27,7 @@ class CustomerInput(OrderInput):
 
 
 class ItemInput(OrderInput):
+    model_config = ConfigDict(from_attributes=True)
     product: Annotated[
         str,
         StringConstraints(
@@ -36,6 +44,8 @@ class OrderCreate(OrderInput):
 
 
 class OrderResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     customer: CustomerInput
     items: list[ItemInput]
@@ -44,6 +54,11 @@ class OrderResponse(BaseModel):
     status: Literal["PENDING", "PAID", "SHIPPED", "CANCELLED"]
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def normalize_utc(cls, value: datetime) -> datetime:
+        return value.astimezone(UTC)
 
 
 class OrderPage(BaseModel):

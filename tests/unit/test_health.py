@@ -13,7 +13,7 @@ def test_health_is_public_liveness(monkeypatch):
         response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"data": {"status": "ok"}}
 
 
 def test_startup_rejects_invalid_database_url_without_echoing_it(monkeypatch):

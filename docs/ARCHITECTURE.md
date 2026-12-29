@@ -18,7 +18,7 @@ Keep customer and price snapshots. Currency is fixed. Aggregate totals can excee
 
 ## Transaction algorithms
 
-**Create without a key.** Validate, compute total, insert the order and all ordered lines in one transaction. Flush to obtain generated fields. Roll back on any failure.
+**Create without a key.** Validate, compute total, insert the order and all ordered lines in one transaction. Assign the UUID and UTC timestamps in the application so the response can be validated before commit. SQLAlchemy writes the order and its lines automatically at commit. Roll back on any failure.
 
 **Create with a key.** Use PostgreSQL READ COMMITTED. Compare validated JSON values, ignoring object key order while preserving array order. For this small demo, use a unique insert at the end of the same transaction.
 

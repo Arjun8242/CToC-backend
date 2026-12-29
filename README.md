@@ -24,7 +24,7 @@ uv run --locked --extra dev uvicorn app.main:app --reload
 
 In another terminal, request `curl.exe -i http://127.0.0.1:8000/health` on Windows or
 `curl -i http://127.0.0.1:8000/health` elsewhere. Expect HTTP 200 and
-`{"status":"ok"}`. Swagger is at [localhost:8000/docs](http://127.0.0.1:8000/docs)
+`{"data":{"status":"ok"}}`. Swagger is at [localhost:8000/docs](http://127.0.0.1:8000/docs)
 and OpenAPI is at [localhost:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
 
 | Setting | Purpose |
@@ -40,17 +40,17 @@ The example uses local-only credentials and loopback ports. Stop the services wi
 
 ## Create and read orders
 
-In Swagger, select **Authorize**, enter your local API key, and use **Try it out**
+In Swagger, select **Authorize**, enter the raw token from `API_KEY` (Swagger adds `Bearer`), and use **Try it out**
 on an order route. For a shell request, set `API_KEY` in that shell to the same
 value used by the running app.
 
 ```sh
 curl -i http://127.0.0.1:8000/api/v1/orders \
-  -H "X-API-Key: ${API_KEY}" \
+  -H "Authorization: Bearer ${API_KEY}" \
   -H "Content-Type: application/json" \
   --data '{"customer":{"name":"Demo Buyer","email":"buyer@example.com"},"items":[{"product":"Black tee","quantity":2,"unit_price_paise":79900},{"product":"Denim jeans","quantity":1,"unit_price_paise":149900}]}'
 
-curl -i -H "X-API-Key: ${API_KEY}" "http://127.0.0.1:8000/api/v1/orders?limit=20&offset=0"
+curl -i -H "Authorization: Bearer ${API_KEY}" "http://127.0.0.1:8000/api/v1/orders?limit=20&offset=0"
 ```
 
 Creation returns HTTP 201 and a `Location` path. Send an authenticated GET to
@@ -59,8 +59,9 @@ that path to retrieve the order. The example creates a `PENDING` order totaling
 calculates the total. List responses sort newest first, with descending UUIDs
 breaking ties.
 
-Errors use an `error` object with `code`, `message`, and `fields`. Validation
-fields identify the failing location without echoing submitted values. Editing,
+Successful responses wrap the health result, order, or page in `data`.
+Errors use an `error` object with `code` and `fields`. Validation
+fields report the `path` and Pydantic error `type` without echoing submitted values. Editing,
 cancellation, idempotent replay, and write limits are planned for later
 milestones.
 

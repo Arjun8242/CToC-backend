@@ -9,7 +9,7 @@ if context.is_offline_mode():
     with context.begin_transaction():
         context.run_migrations()
 else:
-    engine = make_engine(DatabaseSettings())
+    engine = make_engine(DatabaseSettings.model_validate({}))
     try:
         with engine.connect() as connection:
             context.configure(connection=connection, target_metadata=Base.metadata)

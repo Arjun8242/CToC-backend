@@ -48,5 +48,5 @@ def database(monkeypatch):
 
 @pytest.fixture
 def client(database, api_key):
-    with TestClient(app, headers={"X-API-Key": api_key}) as test_client:
+    with TestClient(app, headers={"Authorization": f"Bearer {api_key}"}) as test_client:
         yield test_client

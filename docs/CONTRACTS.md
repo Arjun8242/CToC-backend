@@ -1,13 +1,13 @@
 # HTTP contract · v1
 
-All order routes require X-API-Key. Use application/json for bodies. Paths below are relative to the deployed origin. All data and timestamps here are illustrative. Capture fresh examples for submission.
+All order routes require `Authorization: Bearer <token>` using the configured API key. A 401 includes `WWW-Authenticate: Bearer`. Use application/json for bodies. Paths below are relative to the deployed origin. All data and timestamps here are illustrative. Capture fresh examples for submission.
 
 | Method and path | Input | Successful response |
 |---|---|---|
-| GET /health | None, public | 200 with {"status":"ok"} for process liveness |
-| POST /api/v1/orders | Create body, optional Idempotency-Key | 201 Order, Location pointing to the detail route |
-| GET /api/v1/orders/{id} | UUID | 200 Order |
-| GET /api/v1/orders | limit 1–100, default 20. offset ≥0, default 0 | 200 page |
+| GET /health | None, public | 200 with {"data":{"status":"ok"}} for process liveness |
+| POST /api/v1/orders | Create body, optional Idempotency-Key | 201 wrapped Order, Location pointing to the detail route |
+| GET /api/v1/orders/{id} | UUID | 200 wrapped Order |
+| GET /api/v1/orders | limit 1–100, default 20. offset ≥0, default 0 | 200 wrapped page |
 | PATCH /api/v1/orders/{id} | Edit or transition body | 200 updated Order |
 | POST /api/v1/orders/{id}/cancel | No body | 200 cancelled Order |
 
@@ -27,19 +27,34 @@ Expose /docs and /openapi.json. Configure the Swagger API key scheme so a review
 
 ## Order response
 
+All successful API responses wrap the result in `data`. A list returns `{"data":{"orders":[],"limit":20,"offset":0}}` when empty.
+
 ```json
 {
-  "id": "ea468cd9-5482-4fba-a43d-b23b445001d2",
-  "customer": {"name": "Demo Buyer", "email": "buyer@example.com"},
-  "items": [
-    {"product": "Black tee", "quantity": 2, "unit_price_paise": 79900},
-    {"product": "Denim jeans", "quantity": 1, "unit_price_paise": 149900}
-  ],
-  "currency": "INR",
-  "total_paise": 309700,
-  "status": "PENDING",
-  "created_at": "2026-12-29T10:00:00Z",
-  "updated_at": "2026-12-29T10:00:00Z"
+  "data": {
+    "id": "ea468cd9-5482-4fba-a43d-b23b445001d2",
+    "customer": {
+      "name": "Demo Buyer",
+      "email": "buyer@example.com"
+    },
+    "items": [
+      {
+        "product": "Black tee",
+        "quantity": 2,
+        "unit_price_paise": 79900
+      },
+      {
+        "product": "Denim jeans",
+        "quantity": 1,
+        "unit_price_paise": 149900
+      }
+    ],
+    "currency": "INR",
+    "total_paise": 309700,
+    "status": "PENDING",
+    "created_at": "2026-12-29T10:00:00Z",
+    "updated_at": "2026-12-29T10:00:00Z"
+  }
 }
 ```
 
@@ -72,10 +87,10 @@ Examples of independent PATCH requests follow.
 ## Errors and headers
 
 ```json
-{"error":{"code":"INVALID_TRANSITION","message":"A shipped order cannot be cancelled.","fields":[]}}
+{"error":{"code":"INVALID_TRANSITION","fields":[]}}
 ```
 
-Use the same envelope throughout. Validation fields contain path and message only. Never echo raw input. Document errors in OpenAPI.
+Use the same envelope throughout. Validation fields contain `path` and Pydantic error `type` only. Never echo raw input. Document errors in OpenAPI.
 
 | HTTP | Code | Meaning |
 |---|---|---|
