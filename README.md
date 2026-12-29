@@ -36,6 +36,7 @@ and OpenAPI is at [localhost:8000/openapi.json](http://127.0.0.1:8000/openapi.js
 | `WRITE_LIMIT`, `WRITE_WINDOW_SECONDS` | Positive integers, defaulting to 20 writes per 60 seconds. |
 | `TEST_REDIS_URL` | Dedicated Redis URL for integration tests. Each test uses a unique counter key. |
 | `POSTGRES_PORT`, `REDIS_PORT` | Optional Compose host port overrides. Defaults are 5432 and 6379. Update the corresponding URLs if you change them. |
+| `PORT` | Container HTTP port supplied by the host, default 8000. |
 
 The example uses local-only credentials and loopback ports. Stop the services with
 `docker compose down`. The PostgreSQL volume is retained.
@@ -166,3 +167,60 @@ uv run --locked --extra dev alembic current
 On POSIX shells, set shell environment variables with `export` and clear them
 with `unset`. The downgrade drops the order tables. Use it only against the
 disposable database.
+
+## Run the production image locally
+
+Start in a clean shell with the local `.env` from the quickstart. Run the
+following commands from the repository root. The container reaches the
+Compose services by name over their private network. The example uses the
+development database credentials defined in `compose.yaml`.
+
+```sh
+docker compose -p ctoc up -d --wait postgres redis
+docker build -t ctoc-orders .
+docker run --rm --network ctoc_default -e DATABASE_URL=postgresql+psycopg://orders:orders_local@postgres:5432/orders ctoc-orders python -m alembic upgrade head
+docker run --rm --network ctoc_default --env-file .env -e DATABASE_URL=postgresql+psycopg://orders:orders_local@postgres:5432/orders -e REDIS_URL=redis://redis:6379/0 -e PORT=8080 -p 127.0.0.1:8080:8080 ctoc-orders
+```
+
+Use free ports or stop the quickstart services first. Visit
+[Swagger](http://127.0.0.1:8080/docs) for synthetic examples. Stop the API
+with Ctrl+C, then run `docker compose -p ctoc down`.
+
+## Verify an authorized instance
+
+In a second terminal, supply `API_KEY` through the environment. The first
+command creates one synthetic order, replays it, lists, edits, cancels and
+reads it back. The quota check creates a separate order. Run it after two
+quiet windows so previous traffic has aged out.
+
+```sh
+uv run --locked --extra dev python scripts/verify_live.py http://127.0.0.1:8080
+uv run --locked --extra dev python scripts/verify_live.py http://127.0.0.1:8080 --quota 20
+```
+
+Use the configured limit (1–100) for `--quota`. The script sends at most
+limit + 1 initial creates with one fresh key, stops on the first 429 and
+retries once after a valid delay of up to 300 seconds. It prints status and
+replay information without credentials or customer data. Remote origins
+require HTTPS. Use only a store where synthetic records can be retained.
+
+## Release on a Docker host
+
+1. Build the root Dockerfile from the reviewed commit and tag the image with
+   its commit ID. Provision private PostgreSQL and Redis services and an HTTPS
+   endpoint for the web service. Set the health probe to `/health`.
+2. Supply `DATABASE_URL`, `REDIS_URL` and a new random `API_KEY` through the
+   host's secret settings. Use the `postgresql+psycopg://` driver prefix and
+   preserve the provider's TLS settings. Use `rediss://` for Redis over TLS.
+3. Run `python -m alembic upgrade head` once as a release job from that image
+   with database access. Confirm `python -m alembic current` reports the head
+   revision. Stop the rollout on failure. Keep migrations separate from
+   startup so replicas and restarts cannot race each other.
+4. Start the image using its default command. Uvicorn binds to `0.0.0.0` on
+   the host-provided `PORT`. Route HTTPS traffic to that port. Verify health
+   and Swagger before running the authorized checks above.
+
+The single-store design keeps configuration small for the assignment.
+The operator supplies agreed prices. Payment and cancellation record state
+only. The retained snapshots, approximate rate counter and last-writer-wins
+edits are the main trade-offs for the delivery timeline.

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.auth import require_bearer_token
@@ -30,7 +30,7 @@ OrderSession = Annotated[Session, Depends(get_session)]
 
 @router.post("", status_code=201, responses=openapi.CREATE_ORDER)
 def create_order(
-    payload: OrderCreate,
+    payload: Annotated[OrderCreate, Body(examples=[openapi.CREATE_BODY])],
     session: OrderSession,
     request: Request,
     response: Response,
@@ -53,7 +53,7 @@ def get_order(id: UUID, session: OrderSession) -> ApiResponse[OrderResponse]:
     return ApiResponse(data=order)
 
 
-@router.get("")
+@router.get("", responses=openapi.LIST_ORDERS)
 def list_orders(
     session: OrderSession,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -65,12 +65,17 @@ def list_orders(
 
 @router.patch("/{id}", responses=openapi.CHANGE_ORDER)
 def update_order(
-    id: UUID, payload: OrderPatch, session: OrderSession
+    id: UUID,
+    payload: Annotated[
+        OrderPatch,
+        Body(examples=[openapi.EDIT_BODY, {"status": "PAID"}, {"status": "SHIPPED"}]),
+    ],
+    session: OrderSession,
 ) -> ApiResponse[OrderResponse]:
     action = payload.status if isinstance(payload, StatusChange) else "EDIT"
     return ApiResponse(data=service.change_order(session, id, action, payload))
 
 
-@router.post("/{id}/cancel", responses=openapi.CHANGE_ORDER)
+@router.post("/{id}/cancel", responses=openapi.CANCEL_ORDER)
 def cancel_order(id: UUID, session: OrderSession) -> ApiResponse[OrderResponse]:
     return ApiResponse(data=service.change_order(session, id, "CANCELLED"))

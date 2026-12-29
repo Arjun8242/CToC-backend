@@ -19,8 +19,9 @@ from app.errors import (
     handle_validation_error,
 )
 from app.limiter import make_redis
+from app.orders.openapi import HEALTH
 from app.orders.routes import router as orders_router
-from app.responses import ApiResponse, ErrorResponse
+from app.responses import ApiResponse
 
 
 @asynccontextmanager
@@ -50,7 +51,7 @@ for error in (OperationalError, InterfaceError, TimeoutError):
 @app.get(
     "/health",
     summary="Check process liveness",
-    responses={500: {"model": ErrorResponse}},
+    responses=HEALTH,
 )
 def health() -> ApiResponse[dict[str, Literal["ok"]]]:
     return ApiResponse(data={"status": "ok"})
