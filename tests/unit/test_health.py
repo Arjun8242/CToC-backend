@@ -7,6 +7,7 @@ from app.main import app
 
 def test_health_is_public_liveness(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://127.0.0.1:1/unused")
+    monkeypatch.setenv("API_KEY", "synthetic-test-key")
 
     with TestClient(app) as client:
         response = client.get("/health")
@@ -17,6 +18,7 @@ def test_health_is_public_liveness(monkeypatch):
 
 def test_startup_rejects_invalid_database_url_without_echoing_it(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "invalid-synthetic-connection-string")
+    monkeypatch.setenv("API_KEY", "synthetic-test-key")
 
     with pytest.raises(ValidationError, match="DATABASE_URL must be") as error:
         with TestClient(app):

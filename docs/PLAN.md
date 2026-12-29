@@ -15,9 +15,18 @@ The timeline is a suggestion. Keep the final day available for recording and sub
   - `python -m uvicorn app.main:app` started successfully on a free loopback port. Live requests to `/health`, `/docs` and `/openapi.json` returned HTTP 200. Liveness returned `{"status":"ok"}`.
   - The first pytest run reported a Starlette test-client deprecation. Switching to the supported test dependency and refreshing the lock resolved it. The E01–E17 scenarios are scheduled under later milestones.
 
-- [ ] **M2 · Create and read**
+- [x] **M2 · Create and read**
 
   Implement API key authentication, error mapping, validation, totals, create, detail and list. Document Swagger authorization and example requests. Run E01–E05 and applicable E09 tests. Verify data survives an app restart.
+
+  Verified on Windows with Python 3.12.16 and a disposable PostgreSQL 16 Compose project:
+
+  - `uv sync --locked --extra dev --python 3.12` and `uv lock --check` passed. `uv run --locked --extra dev pytest -q` ran with `TEST_DATABASE_URL` set and reported 28 passed.
+  - E01–E02 passed for integer totals, request validation, safe error paths, and zero rows after rejected creates. E03 passed for missing and incorrect keys on all three order operations. Swagger, OpenAPI, and liveness stayed public.
+  - E04 passed for create, `Location` lookup, persisted lines and totals, and UTC timestamps. E05 passed for timestamp ties, bounded pagination, and UUID errors.
+  - E09 create passed. An injected failure after the order flush returned a sanitized 500, left both tables empty, and allowed a subsequent create. E09 edit remains scheduled for M3.
+  - `alembic upgrade head` and `alembic check` passed with the existing M1 schema. A live POST returned 201. After stopping and restarting Uvicorn, detail and list returned the same order. A separate Uvicorn run with an unavailable database returned 503 for list and 200 for liveness.
+  - `ruff check .` and `ruff format --check .` passed. The first format check flagged a route signature and passed after formatting.
 
 - [ ] **M3 · Edit and cancel**
 

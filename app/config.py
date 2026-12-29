@@ -4,7 +4,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
 
-class Settings(BaseSettings):
+class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -26,4 +26,15 @@ class Settings(BaseSettings):
             raise ValueError(message)
         if url.port is not None and not 1 <= url.port <= 65535:
             raise ValueError("DATABASE_URL port must be between 1 and 65535")
+        return value
+
+
+class Settings(DatabaseSettings):
+    api_key: SecretStr
+
+    @field_validator("api_key")
+    @classmethod
+    def validate_api_key(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("API_KEY must not be blank")
         return value

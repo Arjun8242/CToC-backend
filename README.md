@@ -1,23 +1,28 @@
 # Code To Couture order API
 
-Milestone 1 provides the local FastAPI application, PostgreSQL schema, and public
-process liveness endpoint. The implementation sequence is in [docs/PLAN.md](docs/PLAN.md).
+The API creates and reads orders in PostgreSQL for one trusted store operator.
+The implementation sequence is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Quickstart
 
 Install Python 3.12, [uv](https://docs.astral.sh/uv/), and Docker with Compose.
-From the repository root, run:
+From the repository root, copy the settings template:
 
 ```sh
 cp .env.example .env
+```
+
+In PowerShell, use `Copy-Item .env.example .env` instead. Set `API_KEY` in your
+local `.env` before starting the app. Then run:
+
+```sh
 uv sync --locked --extra dev --python 3.12
 docker compose up -d --wait postgres redis
 uv run --locked --extra dev alembic upgrade head
 uv run --locked --extra dev uvicorn app.main:app --reload
 ```
 
-In PowerShell, use `Copy-Item .env.example .env` for the first command. In another
-terminal, request `curl.exe -i http://127.0.0.1:8000/health` on Windows or
+In another terminal, request `curl.exe -i http://127.0.0.1:8000/health` on Windows or
 `curl -i http://127.0.0.1:8000/health` elsewhere. Expect HTTP 200 and
 `{"status":"ok"}`. Swagger is at [localhost:8000/docs](http://127.0.0.1:8000/docs)
 and OpenAPI is at [localhost:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
@@ -25,11 +30,39 @@ and OpenAPI is at [localhost:8000/openapi.json](http://127.0.0.1:8000/openapi.js
 | Setting | Purpose |
 |---|---|
 | `DATABASE_URL` | Required PostgreSQL URL using the `postgresql+psycopg` driver. Environment variables override `.env`. |
+| `API_KEY` | Required nonblank secret for all order routes. Health, Swagger, and OpenAPI are public. |
+| `TEST_DATABASE_URL` | Dedicated disposable PostgreSQL URL for integration tests, set in the test shell. |
 | `REDIS_URL` | Local Redis address reserved for the write limiter milestone. |
 | `POSTGRES_PORT`, `REDIS_PORT` | Optional Compose host port overrides. Defaults are 5432 and 6379. Update the corresponding URLs if you change them. |
 
 The example uses local-only credentials and loopback ports. Stop the services with
 `docker compose down`. The PostgreSQL volume is retained.
+
+## Create and read orders
+
+In Swagger, select **Authorize**, enter your local API key, and use **Try it out**
+on an order route. For a shell request, set `API_KEY` in that shell to the same
+value used by the running app.
+
+```sh
+curl -i http://127.0.0.1:8000/api/v1/orders \
+  -H "X-API-Key: ${API_KEY}" \
+  -H "Content-Type: application/json" \
+  --data '{"customer":{"name":"Demo Buyer","email":"buyer@example.com"},"items":[{"product":"Black tee","quantity":2,"unit_price_paise":79900},{"product":"Denim jeans","quantity":1,"unit_price_paise":149900}]}'
+
+curl -i -H "X-API-Key: ${API_KEY}" "http://127.0.0.1:8000/api/v1/orders?limit=20&offset=0"
+```
+
+Creation returns HTTP 201 and a `Location` path. Send an authenticated GET to
+that path to retrieve the order. The example creates a `PENDING` order totaling
+309700 paise in INR. The caller supplies the agreed unit prices and the server
+calculates the total. List responses sort newest first, with descending UUIDs
+breaking ties.
+
+Errors use an `error` object with `code`, `message`, and `fields`. Validation
+fields identify the failing location without echoing submitted values. Editing,
+cancellation, idempotent replay, and write limits are planned for later
+milestones.
 
 ## Persistence and verification
 
@@ -39,36 +72,43 @@ timestamps. The composite index supports chronological pagination. Each line
 belongs to an order and is keyed by its zero-based position. PostgreSQL enforces
 the quantity and unit price bounds.
 
-The application validates its database URL at startup and creates a lazy
-SQLAlchemy engine. The session dependency closes each session and leaves commit
-ownership to the future order service. Liveness reports whether the process can
-respond. Database and Redis readiness are inspected through Compose.
+The application validates its database URL and API key at startup and creates
+a lazy SQLAlchemy engine. The order service commits the order and its lines
+in one transaction. Listing retrieves items for the entire page in one batch.
+Liveness reports whether the process can respond. Database and Redis readiness
+are inspected through Compose.
 
 ```sh
-uv run --locked --extra dev pytest -q
+uv run --locked --extra dev pytest -q tests/unit
 uv run --locked --extra dev ruff check .
 uv run --locked --extra dev ruff format --check .
 ```
 
-The tests run without PostgreSQL or Redis. To verify the migration round trip,
-start a separate Compose project on a free port. Begin with a new project name
-so its database volume starts empty. This PowerShell example uses port 55432:
+Unit tests run without services. For integration tests, start a separate
+Compose project on a free port and point `TEST_DATABASE_URL` to it. Each test
+migrates an isolated PostgreSQL schema and removes its own schema at teardown.
+This PowerShell example uses port 55432 and a fresh Compose project:
 
 ```powershell
 $env:POSTGRES_PORT = '55432'
-$env:DATABASE_URL = 'postgresql+psycopg://orders:orders_local@127.0.0.1:55432/orders'
-docker compose -p ctoc-m1-check up -d --wait postgres
+$env:TEST_DATABASE_URL = 'postgresql+psycopg://orders:orders_local@127.0.0.1:55432/orders'
+docker compose -p ctoc-test up -d --wait postgres
+uv run --locked --extra dev pytest -q
+docker compose -p ctoc-test down --volumes
+Remove-Item Env:POSTGRES_PORT, Env:TEST_DATABASE_URL
+```
+
+To verify the migration round trip, use a freshly created disposable Compose
+project and set `DATABASE_URL` to that project's database URL:
+
+```sh
 uv run --locked --extra dev alembic upgrade head
 uv run --locked --extra dev alembic check
 uv run --locked --extra dev alembic downgrade base
 uv run --locked --extra dev alembic upgrade head
 uv run --locked --extra dev alembic current
-docker compose -p ctoc-m1-check down --volumes
-Remove-Item Env:POSTGRES_PORT, Env:DATABASE_URL
 ```
 
-On POSIX shells, use `export POSTGRES_PORT=55432` and
-`export DATABASE_URL='postgresql+psycopg://orders:orders_local@127.0.0.1:55432/orders'`
-to set those values and `unset POSTGRES_PORT DATABASE_URL` to clear them. The
-downgrade drops the order tables. Use these commands only against the disposable
-project.
+On POSIX shells, set shell environment variables with `export` and clear them
+with `unset`. The downgrade drops the order tables. Use it only against the
+disposable database.

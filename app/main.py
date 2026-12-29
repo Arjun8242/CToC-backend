@@ -3,15 +3,29 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 from sqlalchemy.orm import sessionmaker
+from starlette.exceptions import HTTPException
 
 from app.config import Settings
 from app.db import make_engine
+from app.errors import (
+    ApiError,
+    handle_api_error,
+    handle_database_unavailable,
+    handle_http_error,
+    handle_unexpected_error,
+    handle_validation_error,
+)
+from app.orders.routes import router as orders_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    engine = make_engine(Settings())
+    settings = Settings()
+    engine = make_engine(settings)
+    app.state.settings = settings
     app.state.session_factory = sessionmaker(bind=engine)
     try:
         yield
@@ -20,6 +34,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Code To Couture Orders", version="0.1.0", lifespan=lifespan)
+app.include_router(orders_router)
+app.middleware("http")(handle_unexpected_error)
+app.add_exception_handler(ApiError, handle_api_error)
+app.add_exception_handler(RequestValidationError, handle_validation_error)
+app.add_exception_handler(HTTPException, handle_http_error)
+for error in (OperationalError, InterfaceError, TimeoutError):
+    app.add_exception_handler(error, handle_database_unavailable)
 
 
 @app.get("/health", summary="Check process liveness")

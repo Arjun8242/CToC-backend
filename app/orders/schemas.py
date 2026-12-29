@@ -1,0 +1,52 @@
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+
+
+class OrderInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CustomerInput(OrderInput):
+    name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00]+$"
+        ),
+    ]
+    email: Annotated[EmailStr, Field(max_length=254)]
+
+
+class ItemInput(OrderInput):
+    product: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]+$"
+        ),
+    ]
+    quantity: Annotated[int, Field(strict=True, ge=1, le=1000)]
+    unit_price_paise: Annotated[int, Field(strict=True, ge=1, le=100_000_000)]
+
+
+class OrderCreate(OrderInput):
+    customer: CustomerInput
+    items: Annotated[list[ItemInput], Field(min_length=1, max_length=100)]
+
+
+class OrderResponse(BaseModel):
+    id: UUID
+    customer: CustomerInput
+    items: list[ItemInput]
+    currency: Literal["INR"] = "INR"
+    total_paise: int
+    status: Literal["PENDING", "PAID", "SHIPPED", "CANCELLED"]
+    created_at: datetime
+    updated_at: datetime
+
+
+class OrderPage(BaseModel):
+    orders: list[OrderResponse]
+    limit: int
+    offset: int
