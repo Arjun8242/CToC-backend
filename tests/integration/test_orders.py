@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from threading import Barrier
 from uuid import UUID, uuid4
 
 import pytest
@@ -95,6 +97,12 @@ def test_e03_every_order_route_requires_key(database, api_key, payload, headers)
         assert_error(client.post(ORDERS, json=payload), 401, "UNAUTHORIZED")
         assert_error(client.get(ORDERS), 401, "UNAUTHORIZED")
         assert_error(client.get(f"{ORDERS}/{uuid4()}"), 401, "UNAUTHORIZED")
+        assert_error(
+            client.patch(f"{ORDERS}/{uuid4()}", json={"status": "PAID"}),
+            401,
+            "UNAUTHORIZED",
+        )
+        assert_error(client.post(f"{ORDERS}/{uuid4()}/cancel"), 401, "UNAUTHORIZED")
         assert client.get("/health").status_code == 200
         assert client.get("/docs").status_code == 200
         spec = client.get("/openapi.json").json()
@@ -104,6 +112,8 @@ def test_e03_every_order_route_requires_key(database, api_key, payload, headers)
         (ORDERS, "post"),
         (ORDERS, "get"),
         (f"{ORDERS}/{{id}}", "get"),
+        (f"{ORDERS}/{{id}}", "patch"),
+        (f"{ORDERS}/{{id}}/cancel", "post"),
     ]:
         operation = spec["paths"][path][method]
         assert any(
@@ -220,3 +230,113 @@ def test_order_survives_application_restart(database, api_key, payload):
         response = restarted.get(created.headers["Location"])
         assert response.status_code == 200
         assert response.json() == created.json()
+
+
+@pytest.fixture
+def location(client, payload):
+    return client.post(ORDERS, json=payload).headers["Location"]
+
+
+def test_e06_invalid_patches(client, location, payload):
+    original = client.get(location).json()
+    for invalid in [
+        {},
+        {"status": None},
+        {"items": None},
+        {"customer": None},
+        {"customer": {"name": "Demo"}},
+        {"items": []},
+        {"status": "CANCELLED"},
+        {"status": "PAID", "items": payload["items"]},
+        {"total_paise": 1},
+    ]:
+        assert_error(client.patch(location, json=invalid), 422, "VALIDATION_ERROR")
+    assert_error(
+        client.patch(location, json={"status": "SHIPPED"}), 409, "INVALID_TRANSITION"
+    )
+    assert client.get(location).json() == original
+    missing = f"{ORDERS}/{uuid4()}"
+    assert_error(client.patch(missing, json={"status": "PAID"}), 404, "ORDER_NOT_FOUND")
+    assert_error(client.post(missing + "/cancel"), 404, "ORDER_NOT_FOUND")
+
+
+@pytest.mark.parametrize("target", ["SHIPPED", "CANCELLED"])
+def test_e06_paid_paths(client, location, payload, target):
+    paid = client.patch(location, json={"status": "PAID"})
+    assert paid.status_code == 200
+    assert paid.json()["data"]["status"] == "PAID"
+    assert_error(client.patch(location, json=payload), 409, "ORDER_LOCKED")
+    if target == "SHIPPED":
+        result = client.patch(location, json={"status": target})
+        assert_error(client.post(location + "/cancel"), 409, "INVALID_TRANSITION")
+    else:
+        result = client.post(location + "/cancel")
+    assert result.status_code == 200
+    assert result.json()["data"]["status"] == target
+    assert client.get(location).json() == result.json()
+
+
+def test_e07_replace_lines_then_customer(client, location, payload):
+    original = client.get(location).json()["data"]
+    lines = [dict(payload["items"][0], quantity=1)]
+    edited = client.patch(location, json={"items": lines}).json()["data"]
+    assert edited["items"] == lines
+    assert edited["total_paise"] == 79900
+    assert edited["customer"] == original["customer"]
+    assert edited["updated_at"] > original["updated_at"]
+    customer = {"name": "Second Buyer", "email": "second@example.com"}
+    result = client.patch(location, json={"customer": customer}).json()["data"]
+    assert result["customer"] == customer
+    assert result["items"] == lines
+    assert result["total_paise"] == 79900
+    assert result["created_at"] == original["created_at"]
+    assert client.get(location).json()["data"] == result
+    assert client.get(ORDERS).json()["data"]["orders"] == [result]
+    assert client.patch(location, json=payload).json()["data"]["total_paise"] == 309700
+
+
+def test_e08_repeat_cancel(client, location):
+    first = client.post(location + "/cancel")
+    second = client.post(location + "/cancel")
+    assert first.status_code == second.status_code == 200
+    assert first.json()["data"]["status"] == "CANCELLED"
+    assert first.json() == second.json() == client.get(location).json()
+
+
+def test_e08_ship_and_cancel_race(client, location):
+    assert client.patch(location, json={"status": "PAID"}).status_code == 200
+    start = Barrier(2, timeout=10)
+
+    def change(target):
+        start.wait()
+        if target == "SHIPPED":
+            return client.patch(location, json={"status": target})
+        return client.post(location + "/cancel")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(change, ["SHIPPED", "CANCELLED"]))
+    assert sorted(r.status_code for r in results) == [200, 409]
+    for target, response in zip(["SHIPPED", "CANCELLED"], results, strict=True):
+        if response.status_code == 200:
+            assert response.json()["data"]["status"] == target
+            assert client.get(location).json() == response.json()
+        else:
+            assert_error(response, 409, "INVALID_TRANSITION")
+
+
+def test_e09_failed_replacement_restores_original(client, location, payload):
+    original = client.get(location).json()
+    remaining = []
+
+    def fail_insert(mapper, connection, item):
+        remaining.append(connection.scalar(select(func.count()).select_from(OrderItem)))
+        raise RuntimeError("Injected replacement failure")
+
+    event.listen(OrderItem, "before_insert", fail_insert)
+    try:
+        response = client.patch(location, json={"items": payload["items"][:1]})
+    finally:
+        event.remove(OrderItem, "before_insert", fail_insert)
+    assert remaining == [0]
+    assert_error(response, 500, "INTERNAL_ERROR")
+    assert client.get(location).json() == original

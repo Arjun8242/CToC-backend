@@ -25,3 +25,4 @@ CREATE_ORDER: Responses = {
 }
 
 GET_ORDER: Responses = {404: {"model": ErrorResponse}}
+CHANGE_ORDER: Responses = {**GET_ORDER, 409: {"model": ErrorResponse}}

@@ -8,7 +8,13 @@ from app.auth import require_bearer_token
 from app.db import get_session
 from app.errors import ApiError
 from app.orders import openapi, service
-from app.orders.schemas import OrderCreate, OrderPage, OrderResponse
+from app.orders.schemas import (
+    OrderCreate,
+    OrderPage,
+    OrderPatch,
+    OrderResponse,
+    StatusChange,
+)
 from app.responses import ApiResponse
 
 router = APIRouter(
@@ -46,3 +52,16 @@ def list_orders(
 ) -> ApiResponse[OrderPage]:
     page = service.list_orders(session, limit, offset)
     return ApiResponse(data=page)
+
+
+@router.patch("/{id}", responses=openapi.CHANGE_ORDER)
+def update_order(
+    id: UUID, payload: OrderPatch, session: OrderSession
+) -> ApiResponse[OrderResponse]:
+    action = payload.status if isinstance(payload, StatusChange) else "EDIT"
+    return ApiResponse(data=service.change_order(session, id, action, payload))
+
+
+@router.post("/{id}/cancel", responses=openapi.CHANGE_ORDER)
+def cancel_order(id: UUID, session: OrderSession) -> ApiResponse[OrderResponse]:
+    return ApiResponse(data=service.change_order(session, id, "CANCELLED"))

@@ -38,9 +38,23 @@ class ItemInput(OrderInput):
     unit_price_paise: Annotated[int, Field(strict=True, ge=1, le=100_000_000)]
 
 
-class OrderCreate(OrderInput):
+class CustomerEdit(OrderInput):
     customer: CustomerInput
+
+
+class ItemsEdit(OrderInput):
     items: Annotated[list[ItemInput], Field(min_length=1, max_length=100)]
+
+
+class OrderCreate(CustomerEdit, ItemsEdit):
+    pass
+
+
+class StatusChange(OrderInput):
+    status: Literal["PAID", "SHIPPED"]
+
+
+type OrderPatch = CustomerEdit | ItemsEdit | OrderCreate | StatusChange
 
 
 class OrderResponse(BaseModel):

@@ -1,6 +1,6 @@
 # Code To Couture order API
 
-The API creates and reads orders in PostgreSQL for one trusted store operator.
+The API lets one trusted store operator create, read, edit and cancel orders in PostgreSQL.
 The implementation sequence is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Quickstart
@@ -61,9 +61,27 @@ breaking ties.
 
 Successful responses wrap the health result, order, or page in `data`.
 Errors use an `error` object with `code` and `fields`. Validation
-fields report the `path` and Pydantic error `type` without echoing submitted values. Editing,
-cancellation, idempotent replay, and write limits are planned for later
-milestones.
+fields report the `path` and Pydantic error `type` without echoing submitted values.
+
+## Edit and cancel
+
+Use the order's `Location` path for PATCH. A pending order accepts a complete
+replacement customer, a complete replacement item list, or both. Omitted fields
+stay unchanged. For example, this replacement reduces the sample total to 79900 paise.
+
+```json
+{"items":[{"product":"Black tee","quantity":1,"unit_price_paise":79900}]}
+```
+
+Send `{"status":"PAID"}` in a separate PATCH to mark a pending order paid.
+Then send `{"status":"SHIPPED"}` to ship it. To cancel a pending or paid order,
+POST to its `Location` with `/cancel` appended and an empty body. Cancellation
+records the state without moving funds. Repeating it preserves the timestamp.
+Shipped and cancelled orders are terminal. Illegal changes return 409.
+
+PostgreSQL locks the order before checking its state. Concurrent valid edits
+run in sequence and the last committed edit wins. Version checks for stale
+edits, create replay and write limits are outside the current implementation.
 
 ## Persistence and verification
 
@@ -75,7 +93,8 @@ the quantity and unit price bounds.
 
 The application validates its database URL and API key at startup and creates
 a lazy SQLAlchemy engine. The order service commits the order and its lines
-in one transaction. Listing retrieves items for the entire page in one batch.
+in one transaction. Detail and list queries join the lines in the same SQL
+statement so readers see a consistent snapshot during concurrent replacements.
 Liveness reports whether the process can respond. Database and Redis readiness
 are inspected through Compose.
 

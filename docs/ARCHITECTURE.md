@@ -27,7 +27,7 @@ Keep customer and price snapshots. Currency is fixed. Aggregate totals can excee
 3. If a concurrent request wins the named store/key unique constraint, roll back the entire losing transaction including its tentative order. In a fresh transaction read the winning row and compare or replay. Do not translate unrelated constraint failures into replays.
 4. Retain keys for the demo lifetime. Explain the extra storage and duplicated personal data. A production version needs a retention policy. Never make external calls inside this transaction.
 
-**Edit, transition or cancel.** Lock the order row with SELECT FOR UPDATE before reading its state. Read lines separately within that transaction. Revalidate the transition after obtaining the lock. For replacement, delete old lines and flush before reusing positions. Preserve created_at. Advance updated_at for changes. Repeated cancellation returns the current cancelled representation without changing time. Two valid concurrent edits serialize with last committed edit winning. Document that version-based stale edit detection is outside scope.
+**Edit, transition or cancel.** Lock the order row with SELECT FOR UPDATE before reading its state. Read lines separately within that transaction. Revalidate the transition after obtaining the lock. For replacement, execute DELETE immediately and expire the loaded collection before reusing positions. Preserve created_at. Advance updated_at for changes. Repeated cancellation returns the current cancelled representation without changing time. Two valid concurrent edits serialize with last committed edit winning. Version-based stale edit detection is outside scope.
 
 ## Write quota
 

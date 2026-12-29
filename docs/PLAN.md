@@ -28,9 +28,18 @@ The timeline is a suggestion. Keep the final day available for recording and sub
   - `alembic upgrade head` and `alembic check` passed with the existing M1 schema. A live POST returned 201. After stopping and restarting Uvicorn, detail and list returned the same order. A separate Uvicorn run with an unavailable database returned 503 for list and 200 for liveness.
   - `ruff check .` and `ruff format --check .` passed. The first format check flagged a route signature and passed after formatting.
 
-- [ ] **M3 · Edit and cancel**
+- [x] **M3 · Edit and cancel**
 
   Implement the transition table, locked mutations, line replacement and repeat cancellation. Run E06–E09 and all prior checks. At this point the core assignment should work independently of bonus features.
+
+  Verified with Python 3.12 and isolated PostgreSQL and Redis services:
+
+  - `python -m pytest -q -x` with `TEST_DATABASE_URL` set reported 40 passed and zero skipped. E01–E05 passed including bearer authentication on all five order operations.
+  - E06 covered all 16 state-table cells, both paid paths and invalid PATCH bodies. E07 verified ordered line replacement, recalculated totals, customer-only edits and preserved creation time.
+  - E08 verified unchanged repeat cancellation and a synchronized shipping/cancellation race with one 200, one 409 and a matching stored winner. E09 injected failures after the parent insert and after line deletion. Both transactions rolled back.
+  - `docker compose -p ctoc-m3-isolated up -d --wait postgres redis` passed and Redis returned PONG. Alembic upgrade, downgrade and re-upgrade passed with no schema drift. Seven constraint checks, the listing index and the maximum basket passed.
+  - Live Uvicorn requests verified health, Swagger, OpenAPI, create, payment and cancellation. A second process read the same cancelled order through detail and list. Database outage returned 503 while health stayed available.
+  - `uv lock --check --offline`, locked sync, `ruff check .`, `ruff format --check .` and `pyright --pythonversion 3.12 app tests migrations` passed.
 
 - [ ] **M4 · Bonus reliability**
 
