@@ -55,9 +55,17 @@ The timeline is a suggestion. Keep the final day available for recording and sub
   - Alembic upgrade to 0002, downgrade to base and re-upgrade passed. Both schema checks found no drift. Nine database constraints, the listing index and the maximum total passed.
   - Locked sync, `uv lock --check --offline`, `ruff check .`, `ruff format --check .` and `pyright --pythonversion 3.12 app tests migrations` passed. Public deployment evidence remains scheduled for M6.
 
-- [ ] **M5 · Reproducibility and deployment preparation**
+- [x] **M5 · Reproducibility and deployment preparation**
 
   Add a production Dockerfile, startup command using the host port, migration procedure, bounded live verification script, OpenAPI examples and final local README. Run E15. Confirm setup from a clean clone and check for accidentally tracked secrets. Prepare deployment instructions for Render or an equivalent host.
+
+  Verified E01–E15 locally from the M5 implementation and a fresh clone of `b5db34b`:
+
+  - `uv sync --locked --extra dev --python 3.12` created a fresh environment. With isolated PostgreSQL and Redis test URLs, `uv run --locked --extra dev pytest -q` reported 50 passed, zero skipped. This included sliding-window contention and OpenAPI checks across all six operations.
+  - `uv lock --check`, `ruff check .`, `ruff format --check .` and Pyright passed. A tracked-file scan found no credential files or matching secret patterns. Local Compose placeholders are intentional.
+  - `docker build -t ctoc-m5-check .` succeeded. Running `python -m alembic upgrade head` and `python -m alembic current` inside the image confirmed revision 0002. The isolated upgrade/downgrade/re-upgrade, schema drift checks, nine constraints, maximum total, restart and dependency outages also passed.
+  - The image ran as UID 10001 with PORT=8179. HTTP checks confirmed health, Swagger UI HTML and the generated OpenAPI example. `python scripts/verify_live.py http://127.0.0.1:18179` verified create, replay, list, edit, cancellation and read-back. With a fresh two-write quota over four seconds, `--quota 2` observed 201, 201, 429 with Retry-After 6, then a successful 201 replay.
+  - The README documents Docker-host release steps. All requests used loopback. Public verification and captured evidence remain in M6.
 
 - [ ] **M6 · Live proof**
 
