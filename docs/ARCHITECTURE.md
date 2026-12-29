@@ -31,7 +31,7 @@ Keep customer and price snapshots. Currency is fixed. Aggregate totals can excee
 
 ## Write quota
 
-Default 20 authenticated write attempts per 60 seconds per store, shared across all write routes. Replays count. Reads and failed authentication do not. Use an atomic Redis script that increments a counter, assigns expiry on first use and returns count and remaining TTL. Round Retry-After up to at least one second. Set short connection timeouts. On Redis outage return 503 for writes and keep reads available. Explain the availability trade-off and possible bursts around window boundaries. Keep raw keys out of Redis identifiers.
+Default 20 authenticated writes per 60 seconds per store, shared across all write routes. Replays count. Reads, failed authentication and quota rejections are exempt. An atomic Lua script uses Redis time to rotate two counters and admits a request when current + previous × remaining fraction + 1 fits the limit. This sliding window counter approximates the distribution of previous writes. Expire state once both windows have aged out. Round the estimated delay for one available slot up to a positive number of seconds for Retry-After. Use short timeouts and return 503 for writes during Redis outages while keeping reads available. Keep raw keys out of Redis identifiers.
 
 ## Configuration
 

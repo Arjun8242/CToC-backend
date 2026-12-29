@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select
 
+from app import limiter
 from app.main import app
 from app.orders import service
 from app.orders.models import CreateRequest, Order, OrderItem
@@ -142,13 +143,41 @@ def test_e14_shared_quota(database, api_key, payload, monkeypatch):
         assert limited.status_code == 429
         assert limited.json()["error"]["code"] == "RATE_LIMITED"
         delay = int(limited.headers["Retry-After"])
-        assert 1 <= delay <= 2
+        assert 1 <= delay <= 3
         assert client.get(location).json()["data"]["status"] == "PAID"
         sleep(delay + 0.1)
         assert client.post(location + "/cancel").status_code == 200
-        assert client.post(ORDERS, json=payload, headers=KEY).status_code == 201
+        # The old window still contributes one write after the first slot opens.
+        replay = client.post(ORDERS, json=payload, headers=KEY)
+        if replay.status_code == 429:
+            sleep(int(replay.headers["Retry-After"]) + 0.1)
+            replay = client.post(ORDERS, json=payload, headers=KEY)
+        assert replay.status_code == 201
         assert client.post(ORDERS, json=payload).status_code == 429
         assert counts(database) == (1, 2, 1)
+
+
+def test_e14_previous_window_limits_concurrent_writes(client, payload, monkeypatch):
+    monkeypatch.setattr(app.state.settings, "write_limit", 4)
+    redis = app.state.redis
+    key = f"orders:writes:sliding:{limiter.STORE_ID}:60"
+    seconds, micros = redis.time()
+    now = seconds * 1000 + micros // 1000
+    # Four writes in the last bucket, 32 seconds into the new one.
+    # The weighted usage is 4 * 28/60, leaving room for two writes.
+    redis.hset(key, mapping={"start": now - 92000, "current": 4})
+    redis.expire(key, 120)
+    start = Barrier(6, timeout=10)
+
+    def attempt():
+        start.wait()
+        return client.post(ORDERS, json=payload).status_code
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = [pool.submit(attempt) for _ in range(6)]
+    assert sorted(f.result() for f in results) == [201, 201, 429, 429, 429, 429]
+    assert redis.hmget(key, "current", "previous") == [b"2", b"4"]
+    assert 0 < redis.ttl(key) <= 88
 
 
 def test_e14_unavailable_redis(database, api_key, payload, monkeypatch):

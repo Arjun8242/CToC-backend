@@ -104,12 +104,16 @@ A production system would need a retention policy.
 
 ## Write limits
 
-Authenticated creates, retries, edits and cancellations share one store counter.
-An atomic Redis script starts the window on the first attempt and reports the
-remaining time. A 429 includes `Retry-After` in seconds, rounded up. Reads and
-failed authentication consume no quota. Fixed windows allow bursts across a
-window boundary. If Redis is unavailable, writes return 503 to enforce the
-quota while reads continue through PostgreSQL.
+Authenticated creates, retries, edits and cancellations share a sliding window
+counter. Redis counts the current window plus the overlapping fraction of the
+previous window. For example, 15 seconds into a 60-second window, 75% of the
+previous count still applies. This estimates recent traffic using two counts
+and assumes writes were evenly distributed within the previous window.
+
+One atomic Redis script admits a write only if it fits the quota. A 429
+includes the estimated wait for one slot in `Retry-After`, rounded up to seconds.
+Rejected requests do not extend the wait. Reads and failed authentication
+consume no quota. If Redis is unavailable, writes return 503 while reads continue.
 
 ## Persistence and verification
 
