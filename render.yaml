@@ -1,0 +1,25 @@
+services:
+  - type: keyvalue
+    name: ctoc-quota
+    plan: free
+    region: singapore
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+
+  - type: web
+    name: ctoc-orders
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: API_KEY
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          name: ctoc-quota
+          type: keyvalue
+          property: connectionString
