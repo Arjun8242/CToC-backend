@@ -1,0 +1,27 @@
+Live Render quota check
+Origin https://ctoc-orders-zydj.onrender.com
+20 authenticated writes per 60 seconds, sliding window counter
+One synthetic order, identical retries. Recovery verified against original ID, body and Location.
+2026-12-29T20:03:01.887275+00:00 ctoc-orders-zydj.onrender.com
+attempt=1 status=201 replay=false
+attempt=2 status=201 replay=True retry_after=0
+attempt=3 status=201 replay=True retry_after=0
+attempt=4 status=201 replay=True retry_after=0
+attempt=5 status=201 replay=True retry_after=0
+attempt=6 status=201 replay=True retry_after=0
+attempt=7 status=201 replay=True retry_after=0
+attempt=8 status=201 replay=True retry_after=0
+attempt=9 status=201 replay=True retry_after=0
+attempt=10 status=201 replay=True retry_after=0
+attempt=11 status=201 replay=True retry_after=0
+attempt=12 status=201 replay=True retry_after=0
+attempt=13 status=201 replay=True retry_after=0
+attempt=14 status=201 replay=True retry_after=0
+attempt=15 status=201 replay=True retry_after=0
+attempt=16 status=201 replay=True retry_after=0
+attempt=17 status=201 replay=True retry_after=0
+attempt=18 status=201 replay=True retry_after=0
+attempt=19 status=201 replay=True retry_after=0
+attempt=20 status=201 replay=True retry_after=0
+attempt=21 status=429 replay=False retry_after=61
+attempt=22 status=201 replay=true recovered=true

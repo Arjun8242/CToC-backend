@@ -3,6 +3,26 @@
 The API lets one trusted store operator create, read, edit and cancel orders in PostgreSQL.
 The implementation sequence is in [docs/PLAN.md](docs/PLAN.md).
 
+## Public demo
+
+The API runs at [https://ctoc-orders-zydj.onrender.com](https://ctoc-orders-zydj.onrender.com).
+Open [Swagger](https://ctoc-orders-zydj.onrender.com/docs) and use **Authorize**
+with the privately supplied bearer token. [Health](https://ctoc-orders-zydj.onrender.com/health)
+and [OpenAPI](https://ctoc-orders-zydj.onrender.com/openapi.json) are public.
+The free web service can take about a minute to wake after inactivity.
+Use synthetic customer information only.
+
+- [Live requests and responses](proof/live-examples.md) show the original order,
+  replay, line replacement, cancellation, read-back and error cases.
+- [Quota evidence](proof/rate-limit.txt) records the 21st attempt returning 429
+  and the successful replay after waiting 61 seconds.
+
+The [Render Blueprint](render.yaml) defines a Docker web service and private
+Key Value instance in Singapore. The demo uses a dedicated Neon PostgreSQL
+database over TLS. Supply the database URL and API key as Render secrets.
+Run Alembic once against the target database before releasing schema changes.
+Deploy the reviewed Git commit manually. Automatic deploys are disabled.
+
 ## Quickstart
 
 Install Python 3.12, [uv](https://docs.astral.sh/uv/), and Docker with Compose.

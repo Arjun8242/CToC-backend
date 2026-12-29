@@ -40,9 +40,9 @@ def verify(client: httpx2.Client, limit: int | None) -> None:
     )
 
     def check_replay(response: httpx2.Response) -> None:
+        check(response.status_code == 201, f"Replay returned HTTP {response.status_code}")
         check(
-            response.status_code == 201
-            and response.headers.get("Idempotency-Replayed") == "true"
+            response.headers.get("Idempotency-Replayed") == "true"
             and response.headers.get("Location") == path
             and response.json() == first.json(),
             "Replay did not match the original order",
@@ -62,7 +62,8 @@ def verify(client: httpx2.Client, limit: int | None) -> None:
                     attempt == limit + 1 and 1 <= delay <= 300,
                     "Unexpected quota or retry interval",
                 )
-                sleep(delay)
+                # Cross the server's time boundary even with small client clock drift.
+                sleep(delay + 0.5)
                 check_replay(create())
                 print(f"attempt={attempt + 1} status=201 replay=true recovered=true")
                 return

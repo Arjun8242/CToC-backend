@@ -67,9 +67,18 @@ The timeline is a suggestion. Keep the final day available for recording and sub
   - The image ran as UID 10001 with PORT=8179. HTTP checks confirmed health, Swagger UI HTML and the generated OpenAPI example. `python scripts/verify_live.py http://127.0.0.1:18179` verified create, replay, list, edit, cancellation and read-back. With a fresh two-write quota over four seconds, `--quota 2` observed 201, 201, 429 with Retry-After 6, then a successful 201 replay.
   - The README documents Docker-host release steps. All requests used loopback. Public verification and captured evidence remain in M6.
 
-- [ ] **M6 · Live proof**
+- [x] **M6 · Live proof**
 
   With authorized hosting access, deploy, apply migrations once and run E16–E17. Capture sanitized live examples and rate-limit evidence. Update real URLs in the README. Mark missing evidence as pending if access is unavailable. Hand off the walkthrough outline to Arjun. Keep Part 2 and the recording tracked separately.
+
+  Verified on 2026-12-29 UTC:
+
+  - `render blueprints validate render.yaml` passed. Render deployed revision `6d99e06` with a private Key Value instance. Applied the SQL from `python -m alembic upgrade head --sql` once in a transaction on the empty Neon database and verified revision 0002.
+  - E01–E15 passed. The clean clone used `uv sync --locked --extra dev --python 3.12` and `uv run --locked --extra dev pytest -q` with both test URLs. All 50 tests passed without skips. The first invocation used the workspace interpreter path, corrected to the clone's uv environment. Ruff, Pyright, lock and credential checks passed.
+  - The isolated migration round trip, nine constraint checks, restart, database and Redis outages, production image startup and HTTP checks passed. The initial local quota recovery check failed. Added HTTP status diagnostics and a half-second margin after Retry-After. Both local modes passed on rerun.
+  - E16 exercised every operation over public HTTPS. [Captured examples](../proof/live-examples.md) include replay, updated totals, retained cancellation and 401/409 responses. Swagger uses the captured success examples.
+  - E17 ran `python scripts/verify_live.py https://ctoc-orders-zydj.onrender.com --quota 20`. Attempt 21 returned 429. The single recovery retry matched the original 201 response and Location. [Quota log](../proof/rate-limit.txt).
+  - The [walkthrough outline](DELIVERY.md#recording-outline-for-arjun) is ready. The recording, Part 2 design, private reviewer access and submission remain separate.
 
 ## Suggested command interface
 
