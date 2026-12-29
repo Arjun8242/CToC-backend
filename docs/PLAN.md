@@ -1,0 +1,54 @@
+# Build milestones
+
+The timeline is a suggestion. Keep the final day available for recording and submission. Record the actual commands and results below each milestone as work proceeds.
+
+- [x] **M1 · Local foundation**
+
+  Set up pyproject.toml, locked dependencies, environment example, git exclusions, Docker Compose for PostgreSQL and Redis, FastAPI, GET /health, SQLAlchemy sessions and Alembic. Migrate orders and order_items. Add a liveness test and quickstart README. Verify a clean database upgrade, startup and health request. Check a downgrade and re-upgrade on a disposable database.
+
+  Verified on Windows with Python 3.12.16:
+
+  - `uv sync --locked --extra dev --python 3.12` installed the locked environment. `uv run --locked --extra dev pytest -q` reported 2 passed.
+  - `ruff check .`, `ruff format --check .` and `docker compose config --quiet` passed. The first format check flagged three files and passed after formatting.
+  - `docker compose -p ctoc-m1-codex-verify up -d --wait postgres redis` started both services on isolated loopback ports. Redis returned `PONG`.
+  - Alembic `upgrade head`, `downgrade base` and `upgrade head` passed on disposable PostgreSQL. The database started empty, downgrade removed both order tables, and re-upgrade reached revision `0001`. Alembic `check` found no pending changes after each upgrade. A smoke check exercised BIGINT totals, the listing index, foreign and primary keys, check constraints, and rollback.
+  - `python -m uvicorn app.main:app` started successfully on a free loopback port. Live requests to `/health`, `/docs` and `/openapi.json` returned HTTP 200. Liveness returned `{"status":"ok"}`.
+  - The first pytest run reported a Starlette test-client deprecation. Switching to the supported test dependency and refreshing the lock resolved it. The E01–E17 scenarios are scheduled under later milestones.
+
+- [ ] **M2 · Create and read**
+
+  Implement API key authentication, error mapping, validation, totals, create, detail and list. Document Swagger authorization and example requests. Run E01–E05 and applicable E09 tests. Verify data survives an app restart.
+
+- [ ] **M3 · Edit and cancel**
+
+  Implement the transition table, locked mutations, line replacement and repeat cancellation. Run E06–E09 and all prior checks. At this point the core assignment should work independently of bonus features.
+
+- [ ] **M4 · Bonus reliability**
+
+  Migrate create_requests. Implement transactional replay and Redis write limits. Run E10–E14 plus regression tests. Document trade-offs including stale replay snapshots, key lifetime and Redis failures.
+
+- [ ] **M5 · Reproducibility and deployment preparation**
+
+  Add a production Dockerfile, startup command using the host port, migration procedure, bounded live verification script, OpenAPI examples and final local README. Run E15. Confirm setup from a clean clone and check for accidentally tracked secrets. Prepare deployment instructions for Render or an equivalent host.
+
+- [ ] **M6 · Live proof**
+
+  With authorized hosting access, deploy, apply migrations once and run E16–E17. Capture sanitized live examples and rate-limit evidence. Update real URLs in the README. Mark missing evidence as pending if access is unavailable. Hand off the walkthrough outline to Arjun. Keep Part 2 and the recording tracked separately.
+
+## Suggested command interface
+
+Make these commands work or document exact equivalents. These are implementation targets.
+
+```sh
+python -m pip install -e ".[dev]"
+docker compose up -d --wait postgres redis
+python -m alembic upgrade head
+python -m uvicorn app.main:app --reload
+python -m pytest -q tests/unit
+python -m pytest -q tests/integration
+python -m pytest -q
+python -m ruff check .
+python -m ruff format --check .
+```
+
+Document how to load configuration, prepare isolated test services, and run verification from another terminal. Ensure dev dependencies include the chosen test and lint tools.
