@@ -40,7 +40,9 @@ def verify(client: httpx2.Client, limit: int | None) -> None:
     )
 
     def check_replay(response: httpx2.Response) -> None:
-        check(response.status_code == 201, f"Replay returned HTTP {response.status_code}")
+        check(
+            response.status_code == 201, f"Replay returned HTTP {response.status_code}"
+        )
         check(
             response.headers.get("Idempotency-Replayed") == "true"
             and response.headers.get("Location") == path

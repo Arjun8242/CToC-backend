@@ -75,5 +75,7 @@ CHANGE_ORDER: Responses = {**GET_ORDER, **WRITE_ERRORS, 200: example(UPDATED)}
 CANCEL_ORDER: Responses = {
     **GET_ORDER,
     **WRITE_ERRORS,
-    200: example({**UPDATED, "status": "CANCELLED", "updated_at": "2026-12-29T20:04:33.507399Z"}),
+    200: example(
+        {**UPDATED, "status": "CANCELLED", "updated_at": "2026-12-29T20:04:33.507399Z"}
+    ),
 }
