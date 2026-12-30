@@ -26,9 +26,11 @@ class Order(Base):
         ),
         CheckConstraint("total_paise > 0", name="ck_orders_total_positive"),
         Index("ix_orders_created_at_id", "created_at", "id"),
+        Index("ix_orders_demo_page", "demo_id", "created_at", "id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    demo_id: Mapped[UUID | None]
     items: Mapped[list["OrderItem"]] = relationship(
         order_by="OrderItem.position", lazy="selectin"
     )

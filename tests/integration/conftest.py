@@ -1,4 +1,5 @@
 import os
+import secrets
 from uuid import uuid4
 
 import pytest
@@ -24,10 +25,12 @@ def quota(monkeypatch):
 
 
 @pytest.fixture
-def api_key(monkeypatch):
-    key = "synthetic-integration-key"
-    monkeypatch.setenv("API_KEY", key)
-    return key
+def access_token(database, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET", secrets.token_hex(32))
+    with TestClient(app) as client:
+        response = client.post("/api/v1/auth/token")
+        assert response.headers["Cache-Control"] == "no-store"
+        return response.json()["data"]["access_token"]
 
 
 @pytest.fixture
@@ -58,8 +61,10 @@ def database(monkeypatch):
 
 
 @pytest.fixture
-def client(database, api_key):
-    with TestClient(app, headers={"Authorization": f"Bearer {api_key}"}) as test_client:
+def client(database, access_token):
+    with TestClient(
+        app, headers={"Authorization": f"Bearer {access_token}"}
+    ) as test_client:
         yield test_client
 
 

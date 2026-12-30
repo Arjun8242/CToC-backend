@@ -1,9 +1,10 @@
 # HTTP contract · v1
 
-All order routes require `Authorization: Bearer <token>` using the configured API key. A 401 includes `WWW-Authenticate: Bearer`. Use application/json for bodies. Paths below are relative to the deployed origin. All data and timestamps here are illustrative. Capture fresh examples for submission.
+All order routes require `Authorization: Bearer <token>` using a server-issued JWT. A 401 includes `WWW-Authenticate: Bearer`. Use application/json for bodies. Paths below are relative to the deployed origin. All data and timestamps here are illustrative. Capture fresh examples for submission.
 
 | Method and path | Input | Successful response |
 |---|---|---|
+| POST /api/v1/auth/token | None, public | 200 with `data.access_token`, `data.token_type` (bearer), `data.expires_in` (1800 seconds). Cache-Control is no-store. |
 | GET /health | None, public | 200 with {"data":{"status":"ok"}} for process liveness |
 | POST /api/v1/orders | Create body, optional Idempotency-Key | 201 wrapped Order, Location pointing to the detail route |
 | GET /api/v1/orders/{id} | UUID | 200 wrapped Order |
@@ -11,7 +12,7 @@ All order routes require `Authorization: Bearer <token>` using the configured AP
 | PATCH /api/v1/orders/{id} | Edit or transition body | 200 updated Order |
 | POST /api/v1/orders/{id}/cancel | No body | 200 cancelled Order |
 
-Expose /docs and /openapi.json. Configure the Swagger API key scheme so a reviewer can use Authorize. Use the current origin for requests.
+Expose /docs and /openapi.json. Configure the Swagger HTTP bearer scheme so a reviewer can use Authorize. Use the current origin for requests.
 
 ## Create body
 
@@ -94,12 +95,14 @@ Use the same envelope throughout. Validation fields contain `path` and Pydantic 
 
 | HTTP | Code | Meaning |
 |---|---|---|
-| 401 | UNAUTHORIZED | Missing or incorrect key |
+| 401 | UNAUTHORIZED | Missing, invalid or expired JWT |
 | 404 | ORDER_NOT_FOUND | Valid UUID with no order |
 | 409 | INVALID_TRANSITION / ORDER_LOCKED / IDEMPOTENCY_CONFLICT | Illegal state change, forbidden edit or same key with different create payload |
 | 422 | VALIDATION_ERROR | Invalid input including malformed UUID or idempotency key |
 | 429 | RATE_LIMITED | Write quota exhausted. Include Retry-After in seconds |
 | 503 | SERVICE_UNAVAILABLE | Required database or write limiter unavailable |
 | 500 | INTERNAL_ERROR | Unexpected error, sanitized response |
+
+Each token starts a new session. List, mutations and idempotency keys are session-specific. Other sessions’ orders return 404. The write quota is shared.
 
 For POST creation only, accept Idempotency-Key matching [A-Za-z0-9._:-]{1,128} in full. Without a key each successful request creates a new order. Replay the original 201 body and Location for an identical keyed retry, adding Idempotency-Replayed: true. GET returns current state even when the replay snapshot is older.

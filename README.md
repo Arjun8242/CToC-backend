@@ -1,13 +1,19 @@
 # Code To Couture order API
 
-The API lets one trusted store operator create, read, edit and cancel orders in PostgreSQL.
+The API lets reviewers create, read, edit and cancel orders in PostgreSQL.
 The implementation sequence is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Public demo
 
 The API runs at [https://ctoc-orders-zydj.onrender.com](https://ctoc-orders-zydj.onrender.com).
-Open [Swagger](https://ctoc-orders-zydj.onrender.com/docs) and use **Authorize**
-with the privately supplied bearer token. [Health](https://ctoc-orders-zydj.onrender.com/health)
+Open [Swagger](https://ctoc-orders-zydj.onrender.com/docs) and expand **POST /api/v1/auth/token**.
+Select **Try it out** then **Execute**. Copy only the value of `data.access_token`
+into **Authorize**. Create an order first. Each JWT opens an empty private demo
+for 30 minutes. Anyone can start one without signing in. Keep the same token
+to see your orders. Expired sessions cannot be recovered. The database retains
+orders and replay snapshots after access expires.
+
+ [Health](https://ctoc-orders-zydj.onrender.com/health)
 and [OpenAPI](https://ctoc-orders-zydj.onrender.com/openapi.json) are public.
 The free web service can take about a minute to wake after inactivity.
 Use synthetic customer information only.
@@ -19,7 +25,7 @@ Use synthetic customer information only.
 
 The [Render Blueprint](render.yaml) defines a Docker web service and private
 Key Value instance in Singapore. The demo uses a dedicated Neon PostgreSQL
-database over TLS. Supply the database URL and API key as Render secrets.
+database over TLS. Supply the database URL and JWT signing secret as Render secrets.
 Run Alembic once against the target database before releasing schema changes.
 Deploy the reviewed Git commit manually. Automatic deploys are disabled.
 
@@ -32,8 +38,9 @@ From the repository root, copy the settings template:
 cp .env.example .env
 ```
 
-In PowerShell, use `Copy-Item .env.example .env` instead. Set `API_KEY` in your
-local `.env` before starting the app. Then run:
+In PowerShell, use `Copy-Item .env.example .env` instead. Generate a private signing
+secret with `python -c "import secrets; print(secrets.token_hex(32))"` and
+set `JWT_SECRET` in your local `.env`. Never paste this secret into Swagger. Then run:
 
 ```sh
 uv sync --locked --extra dev --python 3.12
@@ -50,7 +57,7 @@ and OpenAPI is at [localhost:8000/openapi.json](http://127.0.0.1:8000/openapi.js
 | Setting | Purpose |
 |---|---|
 | `DATABASE_URL` | Required PostgreSQL URL using the `postgresql+psycopg` driver. Environment variables override `.env`. |
-| `API_KEY` | Required nonblank secret for all order routes. Health, Swagger, and OpenAPI are public. |
+| `JWT_SECRET` | Required private HS256 signing secret of at least 32 bytes. Health, Swagger, and OpenAPI are public. |
 | `TEST_DATABASE_URL` | Dedicated disposable PostgreSQL URL for integration tests, set in the test shell. |
 | `REDIS_URL` | Required Redis URL for the write counter. |
 | `WRITE_LIMIT`, `WRITE_WINDOW_SECONDS` | Positive integers, defaulting to 20 writes per 60 seconds. |
@@ -63,17 +70,16 @@ The example uses local-only credentials and loopback ports. Stop the services wi
 
 ## Create and read orders
 
-In Swagger, select **Authorize**, enter the raw token from `API_KEY` (Swagger adds `Bearer`), and use **Try it out**
-on an order route. For a shell request, set `API_KEY` in that shell to the same
-value used by the running app.
+Follow the Swagger steps above or use a POSIX shell with curl and Python.
 
 ```sh
+TOKEN=$(curl -fsS -X POST http://127.0.0.1:8000/api/v1/auth/token | python -c 'import json,sys; print(json.load(sys.stdin)["data"]["access_token"])')
 curl -i http://127.0.0.1:8000/api/v1/orders \
-  -H "Authorization: Bearer ${API_KEY}" \
+  -H "Authorization: Bearer ${TOKEN}" \
   -H "Content-Type: application/json" \
   --data '{"customer":{"name":"Demo Buyer","email":"buyer@example.com"},"items":[{"product":"Black tee","quantity":2,"unit_price_paise":79900},{"product":"Denim jeans","quantity":1,"unit_price_paise":149900}]}'
 
-curl -i -H "Authorization: Bearer ${API_KEY}" "http://127.0.0.1:8000/api/v1/orders?limit=20&offset=0"
+curl -i -H "Authorization: Bearer ${TOKEN}" "http://127.0.0.1:8000/api/v1/orders?limit=20&offset=0"
 ```
 
 Creation returns HTTP 201 and a `Location` path. Send an authenticated GET to
@@ -117,16 +123,16 @@ Object field order is ignored. Changing a quantity or reordering lines returns
 409. Each unkeyed create makes a new order.
 
 PostgreSQL stores the validated request and original response alongside the
-order in one transaction. A unique store/key pair resolves concurrent creates.
+order in one transaction. A unique session/key pair resolves concurrent creates.
 The losing transaction rolls back its order and lines before reading the winner.
-The store identity survives credential rotation. Keys last for the demo lifetime,
+Keys are scoped to the signed session ID. Records persist after expiry,
 so snapshots duplicate customer information and storage grows with usage.
 A production system would need a retention policy.
 
 ## Write limits
 
 Authenticated creates, retries, edits and cancellations share a sliding window
-counter. Redis counts the current window plus the overlapping fraction of the
+counter across all demo sessions. Redis counts the current window plus the overlapping fraction of the
 previous window. For example, 15 seconds into a 60-second window, 75% of the
 previous count still applies. This estimates recent traffic using two counts
 and assumes writes were evenly distributed within the previous window.
@@ -144,7 +150,7 @@ timestamps. The composite index supports chronological pagination. Each line
 belongs to an order and is keyed by its zero-based position. PostgreSQL enforces
 the quantity and unit price bounds.
 
-The application validates its database URL and API key at startup and creates
+The application validates its database URL and JWT signing secret at startup and creates
 a lazy SQLAlchemy engine. The order service commits the order and its lines
 in one transaction. Detail and list queries join the lines in the same SQL
 statement so readers see a consistent snapshot during concurrent replacements.
@@ -208,7 +214,7 @@ with Ctrl+C, then run `docker compose -p ctoc down`.
 
 ## Verify an authorized instance
 
-In a second terminal, supply `API_KEY` through the environment. The first
+In a second terminal, the script requests a fresh JWT automatically. The first
 command creates one synthetic order, replays it, lists, edits, cancels and
 reads it back. The quota check creates a separate order. Run it after two
 quiet windows so previous traffic has aged out.
@@ -229,7 +235,7 @@ require HTTPS. Use only a store where synthetic records can be retained.
 1. Build the root Dockerfile from the reviewed commit and tag the image with
    its commit ID. Provision private PostgreSQL and Redis services and an HTTPS
    endpoint for the web service. Set the health probe to `/health`.
-2. Supply `DATABASE_URL`, `REDIS_URL` and a new random `API_KEY` through the
+2. Supply `DATABASE_URL`, `REDIS_URL` and a new random `JWT_SECRET` through the
    host's secret settings. Use the `postgresql+psycopg://` driver prefix and
    preserve the provider's TLS settings. Use `rediss://` for Redis over TLS.
 3. Run `python -m alembic upgrade head` once as a release job from that image
@@ -240,7 +246,7 @@ require HTTPS. Use only a store where synthetic records can be retained.
    the host-provided `PORT`. Route HTTPS traffic to that port. Verify health
    and Swagger before running the authorized checks above.
 
-The single-store design keeps configuration small for the assignment.
+Public demo sessions provide isolation without verifying a person's identity.
 The operator supplies agreed prices. Payment and cancellation record state
 only. The retained snapshots, approximate rate counter and last-writer-wins
 edits are the main trade-offs for the delivery timeline.

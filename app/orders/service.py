@@ -6,7 +6,6 @@ from sqlalchemy import delete, insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.config import STORE_ID
 from app.errors import ApiError
 from app.orders.models import CreateRequest, Order, OrderItem
 from app.orders.rules import calculate_total, can_apply
@@ -27,10 +26,11 @@ def build_items(payload: ItemsEdit) -> list[OrderItem]:
     ]
 
 
-def add_order(session: Session, payload: OrderCreate) -> OrderResponse:
+def add_order(session: Session, demo_id: UUID, payload: OrderCreate) -> OrderResponse:
     now = datetime.now(UTC)
     order = Order(
         id=uuid4(),
+        demo_id=demo_id,
         created_at=now,
         updated_at=now,
         customer_name=payload.customer.name,
@@ -50,24 +50,24 @@ def replay(record: CreateRequest, payload: OrderCreate) -> OrderResponse:
 
 
 def create_order(
-    session: Session, payload: OrderCreate, key: str | None = None
+    session: Session, demo_id: UUID, payload: OrderCreate, key: str | None = None
 ) -> tuple[OrderResponse, bool]:
     if key is None:
         with session.begin():
-            return add_order(session, payload), False
+            return add_order(session, demo_id, payload), False
 
-    identity = (STORE_ID, key)
+    identity = (demo_id.hex, key)
     try:
         with session.begin():
             existing = session.get(CreateRequest, identity)
             if existing is not None:
                 return replay(existing, payload), True
 
-            order = add_order(session, payload)
+            order = add_order(session, demo_id, payload)
             # ORM execution writes pending orders and lines before the unique insert.
             session.execute(
                 insert(CreateRequest).values(
-                    store_id=STORE_ID,
+                    store_id=demo_id.hex,
                     key=key,
                     order_id=order.id,
                     payload=payload.model_dump(mode="json"),
@@ -89,19 +89,24 @@ def create_order(
             return replay(winner, payload), True
 
 
-def get_order(session: Session, order_id: UUID) -> OrderResponse | None:
-    order = session.get(Order, order_id, options=[joinedload(Order.items)])
+def get_order(session: Session, demo_id: UUID, order_id: UUID) -> OrderResponse | None:
+    order = session.scalar(
+        select(Order)
+        .where(Order.demo_id == demo_id, Order.id == order_id)
+        .options(joinedload(Order.items))
+    )
     if order is None:
         return None
     return OrderResponse.model_validate(order)
 
 
-def list_orders(session: Session, limit: int, offset: int) -> OrderPage:
+def list_orders(session: Session, demo_id: UUID, limit: int, offset: int) -> OrderPage:
     if offset > 2**63 - 1:  # PostgreSQL's OFFSET accepts a signed BIGINT.
         return OrderPage(orders=[], limit=limit, offset=offset)
     orders = (
         session.scalars(
             select(Order)
+            .where(Order.demo_id == demo_id)
             .options(joinedload(Order.items))
             .order_by(Order.created_at.desc(), Order.id.desc())
             .limit(limit)
@@ -118,11 +123,17 @@ def list_orders(session: Session, limit: int, offset: int) -> OrderPage:
 
 
 def change_order(
-    session: Session, order_id: UUID, action: str, payload: OrderPatch | None = None
+    session: Session,
+    demo_id: UUID,
+    order_id: UUID,
+    action: str,
+    payload: OrderPatch | None = None,
 ) -> OrderResponse:
     with session.begin():
         order = session.scalar(
-            select(Order).where(Order.id == order_id).with_for_update()
+            select(Order)
+            .where(Order.demo_id == demo_id, Order.id == order_id)
+            .with_for_update()
         )
         if order is None:
             raise ApiError(404, "ORDER_NOT_FOUND")

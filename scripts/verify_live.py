@@ -1,7 +1,6 @@
 """Exercise one authorized API origin with synthetic data and bounded requests."""
 
 import argparse
-import os
 from datetime import UTC, datetime
 from time import sleep
 from urllib.parse import urlsplit
@@ -115,17 +114,18 @@ def main() -> None:
         "Use an HTTPS origin or HTTP on loopback",
     )
     check(args.quota is None or 1 <= args.quota <= 100, "Quota must be 1–100")
-    token = os.getenv("API_KEY")
-    check(bool(token), "Set API_KEY in the verification shell")
     print(datetime.now(UTC).isoformat(), origin.hostname)
     with httpx2.Client(
-        base_url=args.origin, timeout=10, follow_redirects=False
+        base_url=args.origin, timeout=90, follow_redirects=False
     ) as client:
         health = client.get("/health")
         check(
             health.status_code == 200 and health.json() == {"data": {"status": "ok"}},
             "Health failed",
         )
+        issued = client.post("/api/v1/auth/token")
+        check(issued.status_code == 200, "Token issuance failed")
+        token = issued.json()["data"]["access_token"]
         client.headers["Authorization"] = f"Bearer {token}"
         verify(client, args.quota)
 

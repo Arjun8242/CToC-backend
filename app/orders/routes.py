@@ -25,6 +25,7 @@ router = APIRouter(
     responses=openapi.COMMON_ERRORS,
 )
 
+DemoId = Annotated[UUID, Depends(require_bearer_token)]
 OrderSession = Annotated[Session, Depends(get_session)]
 
 
@@ -32,13 +33,14 @@ OrderSession = Annotated[Session, Depends(get_session)]
 def create_order(
     payload: Annotated[OrderCreate, Body(examples=[openapi.CREATE_BODY])],
     session: OrderSession,
+    demo_id: DemoId,
     request: Request,
     response: Response,
     idempotency_key: Annotated[
         str | None, Header(pattern=r"^[A-Za-z0-9._:-]{1,128}$")
     ] = None,
 ) -> ApiResponse[OrderResponse]:
-    order, replayed = service.create_order(session, payload, idempotency_key)
+    order, replayed = service.create_order(session, demo_id, payload, idempotency_key)
     if replayed:
         response.headers["Idempotency-Replayed"] = "true"
     response.headers["Location"] = request.url_for("get_order", id=order.id).path
@@ -46,8 +48,10 @@ def create_order(
 
 
 @router.get("/{id}", responses=openapi.GET_ORDER)
-def get_order(id: UUID, session: OrderSession) -> ApiResponse[OrderResponse]:
-    order = service.get_order(session, id)
+def get_order(
+    id: UUID, session: OrderSession, demo_id: DemoId
+) -> ApiResponse[OrderResponse]:
+    order = service.get_order(session, demo_id, id)
     if order is None:
         raise ApiError(404, "ORDER_NOT_FOUND")
     return ApiResponse(data=order)
@@ -56,10 +60,11 @@ def get_order(id: UUID, session: OrderSession) -> ApiResponse[OrderResponse]:
 @router.get("", responses=openapi.LIST_ORDERS)
 def list_orders(
     session: OrderSession,
+    demo_id: DemoId,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ApiResponse[OrderPage]:
-    page = service.list_orders(session, limit, offset)
+    page = service.list_orders(session, demo_id, limit, offset)
     return ApiResponse(data=page)
 
 
@@ -71,11 +76,14 @@ def update_order(
         Body(examples=[openapi.EDIT_BODY, {"status": "PAID"}, {"status": "SHIPPED"}]),
     ],
     session: OrderSession,
+    demo_id: DemoId,
 ) -> ApiResponse[OrderResponse]:
     action = payload.status if isinstance(payload, StatusChange) else "EDIT"
-    return ApiResponse(data=service.change_order(session, id, action, payload))
+    return ApiResponse(data=service.change_order(session, demo_id, id, action, payload))
 
 
 @router.post("/{id}/cancel", responses=openapi.CANCEL_ORDER)
-def cancel_order(id: UUID, session: OrderSession) -> ApiResponse[OrderResponse]:
-    return ApiResponse(data=service.change_order(session, id, "CANCELLED"))
+def cancel_order(
+    id: UUID, session: OrderSession, demo_id: DemoId
+) -> ApiResponse[OrderResponse]:
+    return ApiResponse(data=service.change_order(session, demo_id, id, "CANCELLED"))

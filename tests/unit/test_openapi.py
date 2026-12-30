@@ -8,6 +8,7 @@ def test_e15_operation_contracts():
     detail = orders + "/{id}"
     operations = [
         ("/health", "get", "200", {"500"}),
+        ("/api/v1/auth/token", "post", "200", {"500"}),
         (orders, "get", "200", set()),
         (orders, "post", "201", {"409", "429"}),
         (detail, "get", "200", {"404"}),
@@ -19,8 +20,9 @@ def test_e15_operation_contracts():
         responses = operation["responses"]
         success = responses[status]["content"]["application/json"]
         assert success["schema"]
-        assert "data" in success["example"]
-        if path == "/health":
+        if path != "/api/v1/auth/token":
+            assert "data" in success["example"]
+        if path in ("/health", "/api/v1/auth/token"):
             assert not operation.get("security")
         else:
             errors = errors | {"401", "422", "500", "503"}

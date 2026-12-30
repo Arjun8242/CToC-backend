@@ -16,8 +16,8 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: API_KEY
-        sync: false
+      - key: JWT_SECRET
+        generateValue: true
       - key: REDIS_URL
         fromService:
           name: ctoc-quota

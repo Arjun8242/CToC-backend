@@ -21,9 +21,9 @@ Source — CodeToCouture_BackendDeveloper_Assignment.pdf, pages 3–4. The compa
 
 ## Project choices
 
-The caller is a trusted store operator. Use a single API key for all order routes, including reads because orders contain contact information. Leave health and Swagger public. Provide a temporary reviewer key privately. This is a single-store demo with no tenant or customer accounts.
+Reviewers can start a public demo session without an account. Require its JWT for all order routes. Each session sees only its own synthetic orders. Leave health and Swagger public.
 
-Use INR and integer paise. The trusted caller provides the agreed unit price. A public checkout would need server-side pricing. Keep customer details as a snapshot per order so editing one order cannot rewrite another. Support a paginated list for reviewer convenience.
+Use INR and integer paise. The reviewer provides the agreed unit price. A public checkout would need server-side pricing. Keep customer details as a snapshot per order so editing one order cannot rewrite another. Support a paginated list for reviewer convenience.
 
 A pending order can be edited, paid by status change or cancelled. A paid order can be shipped or cancelled. Record cancellation only. No funds move. Shipped and cancelled orders are terminal. Retain cancelled records.
 

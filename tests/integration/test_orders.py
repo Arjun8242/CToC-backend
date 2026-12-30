@@ -81,7 +81,7 @@ def test_e02_invalid_create_does_not_write(
     ],
     ids=["missing", "incorrect", "legacy"],
 )
-def test_e03_every_order_route_requires_key(database, api_key, payload, headers):
+def test_e03_every_order_route_requires_key(database, access_token, payload, headers):
     with TestClient(app, headers=headers) as client:
         assert_error(client.post(ORDERS, json=payload), 401, "UNAUTHORIZED")
         assert_error(client.get(ORDERS), 401, "UNAUTHORIZED")
@@ -208,8 +208,8 @@ def test_e09_failure_after_order_insert_rolls_back(client, database, payload):
     assert client.post(ORDERS, json=payload).status_code == 201
 
 
-def test_order_survives_application_restart(database, api_key, payload):
-    headers = {"Authorization": f"Bearer {api_key}"}
+def test_order_survives_application_restart(database, access_token, payload):
+    headers = {"Authorization": f"Bearer {access_token}"}
     with TestClient(app, headers=headers) as first:
         created = first.post(ORDERS, json=payload)
         assert created.status_code == 201
@@ -329,3 +329,20 @@ def test_e09_failed_replacement_restores_original(client, location, payload):
     assert remaining == [0]
     assert_error(response, 500, "INTERNAL_ERROR")
     assert client.get(location).json() == original
+
+
+def test_private_demo_sessions(client, payload):
+    key = {"Idempotency-Key": "same-key"}
+    first = client.post(ORDERS, json=payload, headers=key)
+    path = first.headers["Location"]
+    issued = client.post("/api/v1/auth/token").json()["data"]
+    assert issued["expires_in"] == 1800
+    other = {"Authorization": "Bearer " + issued["access_token"]}
+    assert client.get(ORDERS, headers=other).json()["data"]["orders"] == []
+    assert client.get(path, headers=other).status_code == 404
+    assert client.patch(path, json={"status": "PAID"}, headers=other).status_code == 404
+    assert client.post(path + "/cancel", headers=other).status_code == 404
+    second = client.post(ORDERS, json=payload, headers=other | key)
+    assert second.status_code == 201
+    assert second.headers["Location"] != path
+    assert client.get(path).json() == first.json()

@@ -32,14 +32,14 @@ class DatabaseSettings(BaseSettings):
 
 
 class Settings(DatabaseSettings):
-    api_key: SecretStr
+    jwt_secret: SecretStr
     redis_url: RedisDsn
     write_limit: PositiveInt = 20
     write_window_seconds: PositiveInt = 60
 
-    @field_validator("api_key")
+    @field_validator("jwt_secret")
     @classmethod
-    def validate_api_key(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value().strip():
-            raise ValueError("API_KEY must not be blank")
+    def validate_jwt_secret(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value().strip().encode()) < 32:
+            raise ValueError("JWT_SECRET must contain at least 32 bytes")
         return value

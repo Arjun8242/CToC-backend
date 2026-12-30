@@ -61,9 +61,9 @@ def test_e12_concurrent_misses(client, payload, database, monkeypatch, different
     start = Barrier(len(requests), timeout=15)
     add_order = service.add_order
 
-    def after_miss(session, body):
+    def after_miss(session, demo_id, body):
         start.wait()
-        return add_order(session, body)
+        return add_order(session, demo_id, body)
 
     monkeypatch.setattr(service, "add_order", after_miss)
     with ThreadPoolExecutor(max_workers=len(requests)) as pool:
@@ -126,10 +126,10 @@ def test_e13_key_format(client, payload, database):
     )
 
 
-def test_e14_shared_quota(database, api_key, payload, monkeypatch):
+def test_e14_shared_quota(database, access_token, payload, monkeypatch):
     monkeypatch.setenv("WRITE_LIMIT", "2")
     monkeypatch.setenv("WRITE_WINDOW_SECONDS", "2")
-    with TestClient(app, headers={"Authorization": f"Bearer {api_key}"}) as client:
+    with TestClient(app, headers={"Authorization": f"Bearer {access_token}"}) as client:
         invalid = client.post(
             ORDERS, json=payload, headers={"Authorization": "Bearer wrong"}
         )
@@ -180,9 +180,9 @@ def test_e14_previous_window_limits_concurrent_writes(client, payload, monkeypat
     assert 0 < redis.ttl(key) <= 88
 
 
-def test_e14_unavailable_redis(database, api_key, payload, monkeypatch):
+def test_e14_unavailable_redis(database, access_token, payload, monkeypatch):
     monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
-    with TestClient(app, headers={"Authorization": f"Bearer {api_key}"}) as client:
+    with TestClient(app, headers={"Authorization": f"Bearer {access_token}"}) as client:
         failed = client.post(ORDERS, json=payload)
         assert failed.status_code == 503
         assert failed.json()["error"]["code"] == "SERVICE_UNAVAILABLE"

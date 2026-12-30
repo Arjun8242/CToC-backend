@@ -6,7 +6,7 @@
 - [ ] README includes local commands, configuration table, schema summary, valid transitions, assumptions, authentication, both bonus algorithms, test commands and limitations.
 - [ ] Public HTTPS base URL. Configure PostgreSQL and Redis privately. Run migrations before serving traffic. Bind to 0.0.0.0 and the host-provided port. Verify from outside the development machine.
 - [ ] Live Swagger/OpenAPI or exported Postman JSON demonstrating every endpoint with actual live requests and responses. For Swagger, include captured examples in the operation documentation and link a sanitized proof/live-examples.md from the README. Check that the server URL resolves to the live host.
-- [ ] Send a temporary demo key privately to the reviewers. Keep it out of git, videos, shared collection variables and public docs. Rotate it after review.
+- [ ] Show reviewers how to start a private session in Swagger. Keep tokens and signing secrets out of git and recordings.
 - [ ] Save proof/rate-limit.txt or a screenshot. Document the configured threshold, time window, UTC date and deployment host.
 
 ## Bounded quota demonstration
@@ -18,7 +18,7 @@ On your own deployment use a fresh window and synthetic data. Start with a new i
 | Time | Show and explain |
 |---|---|
 | 0–1 min | Open the deployed host and explain the store operator workflow. Keep credentials masked. |
-| 1–4 min | Use Postman or curl live. Create, list, read, edit, cancel and retrieve again. Show an invalid transition and a missing key. |
+| 1–4 min | Use Postman or curl live. Create, list, read, edit, cancel and retrieve again. Show an invalid transition and a missing JWT. |
 | 4–6 min | Replay a create, change the payload under the same key and show the live rate-limit evidence. |
 | 6–8 min | Walk through the transaction, state rules, migration and a concurrency test. Explain a trade-off in your own words. |
 | 8–10 min | Present the separate Part 2 Shopify diagram. Trace an event through downtime, retry, deduplication and monitoring. |

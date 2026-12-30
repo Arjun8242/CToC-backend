@@ -8,6 +8,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 from sqlalchemy.orm import sessionmaker
 from starlette.exceptions import HTTPException
 
+from app.auth import router as auth_router
 from app.config import Settings
 from app.db import make_engine
 from app.errors import (
@@ -38,7 +39,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         engine.dispose()
 
 
-app = FastAPI(title="Code To Couture Orders", version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="Code To Couture Orders",
+    version="0.1.0",
+    description="Start with POST /api/v1/auth/token. Paste data.access_token into Authorize, then create an order. Each token gets a separate 30-minute demo.",
+    lifespan=lifespan,
+)
+app.include_router(auth_router)
 app.include_router(orders_router)
 app.middleware("http")(handle_unexpected_error)
 app.add_exception_handler(ApiError, handle_api_error)
