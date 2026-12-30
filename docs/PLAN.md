@@ -80,6 +80,12 @@ The timeline is a suggestion. Keep the final day available for recording and sub
   - E17 ran `python scripts/verify_live.py https://ctoc-orders-zydj.onrender.com --quota 20`. Attempt 21 returned 429. The single recovery retry matched the original 201 response and Location. [Quota log](../proof/rate-limit.txt).
   - The [walkthrough outline](DELIVERY.md#recording-outline-for-arjun) is ready. The recording, Part 2 design, private reviewer access and submission remain separate.
 
+## Reviewer JWT access (2026-12-30)
+
+- Deployed `c5b07af` with a dedicated JWT signing secret and migration 0003. Legacy orders remain unassigned. Public demo sessions replace the private reviewer key handoff.
+- `python -m pytest -q -x` passed all 52 tests with isolated PostgreSQL and Redis. Alembic upgrade, check and downgrade to 0002 passed locally. The generated upgrade SQL applied on Neon and returned 0003. Ruff lint and formatting, Pyright, lock check and Render Blueprint validation passed.
+- Live Swagger, missing JWT (401), issuance, 30-minute lifetime and [two-session isolation](../proof/live-examples.md) passed. `python scripts/verify_live.py https://ctoc-orders-zydj.onrender.com` passed create, replay, list, edit, cancel and read-back. The shared quota was tested locally. Live E17 evidence is from M6.
+
 ## Suggested command interface
 
 Make these commands work or document exact equivalents. These are implementation targets.

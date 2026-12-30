@@ -4,6 +4,27 @@ Origin https://ctoc-orders-zydj.onrender.com
 
 Synthetic data only. Authorization and idempotency values are omitted. Requests marked A reuse the same key. Times are UTC.
 
+## Private demo session
+
+2026-12-30T13:11:31.082954+00:00 (verification run start, revision c5b07af)
+
+```json
+{
+  "request": {"method": "POST", "path": "/api/v1/auth/token"},
+  "response": {
+    "status": 200,
+    "headers": {"Cache-Control": "no-store"},
+    "body": {"data": {"access_token": "[redacted]", "token_type": "bearer", "expires_in": 1800}}
+  }
+}
+```
+
+Two fresh sessions created distinct orders with the same idempotency key.
+The second session initially listed zero orders and received 404 for detail,
+edit and cancellation of the first order. The owner could still read it unchanged.
+The following earlier order examples illustrate response shapes. Create a new
+order in your own session to get an accessible ID.
+
 ## Health
 
 2026-12-29T20:04:31.623779+00:00
