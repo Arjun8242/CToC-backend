@@ -1,8 +1,9 @@
 """Exercise one authorized API origin with synthetic data and bounded requests."""
 
 import argparse
+import json
 from datetime import UTC, datetime
-from time import sleep
+from time import perf_counter, sleep
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -29,6 +30,14 @@ def verify(client: httpx2.Client, limit: int | None) -> None:
     def create() -> httpx2.Response:
         return client.post(ORDERS, headers=key, json=BODY)
 
+    if limit is not None:
+        print("Input: POST", ORDERS, "with a fresh JWT and one reused idempotency key")
+        print(json.dumps(BODY))
+        print(
+            f"Sequential writes: up to {limit + 1}, stop at first 429, retry once after Retry-After"
+        )
+        print("Output:")
+    start = perf_counter()
     first = create()
     check(first.status_code == 201, f"Create failed ({first.status_code})")
     order = first.json()["data"]
@@ -50,23 +59,32 @@ def verify(client: httpx2.Client, limit: int | None) -> None:
         )
 
     if limit is not None:
-        print("attempt=1 status=201 replay=false")
+        print(
+            f"attempt=1 status=201 replay=false latency_ms={first.elapsed.total_seconds() * 1000:.1f}"
+        )
         for attempt in range(2, limit + 2):
             result = create()
             delay = int(result.headers.get("Retry-After", "0"))
             replay = result.headers.get("Idempotency-Replayed") == "true"
             print(
-                f"attempt={attempt} status={result.status_code} replay={replay} retry_after={delay}"
+                f"attempt={attempt} status={result.status_code} replay={replay} retry_after={delay} latency_ms={result.elapsed.total_seconds() * 1000:.1f}"
             )
             if result.status_code == 429:
                 check(
                     attempt == limit + 1 and 1 <= delay <= 300,
                     "Unexpected quota or retry interval",
                 )
+                elapsed = perf_counter() - start
+                print(
+                    f"Burst: {limit} accepted, 1 throttled in {elapsed:.2f}s ({attempt / elapsed:.2f} requests/s)"
+                )
+                print("429 body:", result.json()["error"]["code"])
                 # Cross the server's time boundary even with small client clock drift.
                 sleep(delay + 0.5)
                 check_replay(create())
-                print(f"attempt={attempt + 1} status=201 replay=true recovered=true")
+                print(
+                    f"attempt={attempt + 1} status=201 replay=true recovered=true matched_original_id_body_location=true"
+                )
                 return
             check_replay(result)
         raise SystemExit("No 429 within the request budget")

@@ -3,6 +3,9 @@
 The API lets reviewers create, read, edit and cancel orders in PostgreSQL.
 The implementation sequence is in [docs/PLAN.md](docs/PLAN.md).
 
+[Part 2 · Shopify webhook design (PDF)](Shopify-Webhook-Design.pdf) covers event
+storage, retries, duplicate prevention and monitoring with architecture diagrams.
+
 ## Public demo
 
 The API runs at [https://ctoc-orders-zydj.onrender.com](https://ctoc-orders-zydj.onrender.com).
@@ -13,15 +16,18 @@ for 30 minutes. Anyone can start one without signing in. Keep the same token
 to see your orders. Expired sessions cannot be recovered. The database retains
 orders and replay snapshots after access expires.
 
- [Health](https://ctoc-orders-zydj.onrender.com/health)
+[Health](https://ctoc-orders-zydj.onrender.com/health)
 and [OpenAPI](https://ctoc-orders-zydj.onrender.com/openapi.json) are public.
 The free web service can take about a minute to wake after inactivity.
 Use synthetic customer information only.
 
 - [Live requests and responses](proof/live-examples.md) show the original order,
   replay, line replacement, cancellation, read-back and error cases.
-- [Quota evidence](proof/rate-limit.txt) records the 21st attempt returning 429
-  and the successful replay after waiting 61 seconds.
+- [Load-test input and output](proof/load-test.txt) shows the live JWT demo's
+  sequential write burst, request timings, 429 response and recovery check.
+  This tests the shared write limit of 20 per 60 seconds. Reusing one key
+  exercises the limiter without creating duplicate orders. The measured rate
+  describes this single client and does not estimate maximum server capacity.
 
 The [Render Blueprint](render.yaml) defines a Docker web service and private
 Key Value instance in Singapore. The demo uses a dedicated Neon PostgreSQL

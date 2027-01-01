@@ -1,0 +1,33 @@
+Live Render write-limit test (20 authenticated writes per 60 seconds)
+Run after two quiet windows with synthetic data on the authorized demo.
+uv run --locked --extra dev python scripts/verify_live.py https://ctoc-orders-zydj.onrender.com --quota 20
+
+2027-01-01T12:12:52.346261+00:00 ctoc-orders-zydj.onrender.com
+Input: POST /api/v1/orders with a fresh JWT and one reused idempotency key
+{"customer": {"name": "Demo Buyer", "email": "buyer@example.com"}, "items": [{"product": "Black tee", "quantity": 2, "unit_price_paise": 79900}, {"product": "Denim jeans", "quantity": 1, "unit_price_paise": 149900}]}
+Sequential writes: up to 21, stop at first 429, retry once after Retry-After
+Output:
+attempt=1 status=201 replay=false latency_ms=921.1
+attempt=2 status=201 replay=True retry_after=0 latency_ms=108.9
+attempt=3 status=201 replay=True retry_after=0 latency_ms=367.3
+attempt=4 status=201 replay=True retry_after=0 latency_ms=114.6
+attempt=5 status=201 replay=True retry_after=0 latency_ms=114.1
+attempt=6 status=201 replay=True retry_after=0 latency_ms=114.7
+attempt=7 status=201 replay=True retry_after=0 latency_ms=112.3
+attempt=8 status=201 replay=True retry_after=0 latency_ms=115.9
+attempt=9 status=201 replay=True retry_after=0 latency_ms=112.4
+attempt=10 status=201 replay=True retry_after=0 latency_ms=106.8
+attempt=11 status=201 replay=True retry_after=0 latency_ms=108.6
+attempt=12 status=201 replay=True retry_after=0 latency_ms=111.4
+attempt=13 status=201 replay=True retry_after=0 latency_ms=121.0
+attempt=14 status=201 replay=True retry_after=0 latency_ms=114.8
+attempt=15 status=201 replay=True retry_after=0 latency_ms=112.1
+attempt=16 status=201 replay=True retry_after=0 latency_ms=110.9
+attempt=17 status=201 replay=True retry_after=0 latency_ms=117.6
+attempt=18 status=201 replay=True retry_after=0 latency_ms=115.4
+attempt=19 status=201 replay=True retry_after=0 latency_ms=108.6
+attempt=20 status=201 replay=True retry_after=0 latency_ms=107.8
+attempt=21 status=429 replay=False retry_after=60 latency_ms=100.6
+Burst: 20 accepted, 1 throttled in 3.43s (6.13 requests/s)
+429 body: RATE_LIMITED
+attempt=22 status=201 replay=true recovered=true matched_original_id_body_location=true
