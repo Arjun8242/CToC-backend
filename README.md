@@ -23,7 +23,9 @@ Use synthetic customer information only.
 
 - [Live requests and responses](proof/live-examples.md) show the original order,
   replay, line replacement, cancellation, read-back and error cases.
-- [Load-test input and output](proof/load-test.txt) shows the live JWT demo's
+- The [load-test screenshot](proof/load-test.png) shows 20 accepted writes
+  followed by HTTP 429 on request 21 with a 61-second retry delay.
+- [Input and output from a separate run](proof/load-test.txt) show the live JWT demo's
   sequential write burst, request timings, 429 response and recovery check.
   This tests the shared write limit of 20 per 60 seconds. Reusing one key
   exercises the limiter without creating duplicate orders. The measured rate
